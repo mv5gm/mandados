@@ -15,8 +15,7 @@ return new class extends Migration
             $table->id();
             $table->string('code', 20)->unique();
             $table->foreignId('cliente_id')->nullable()->constrained('users')->nullOnDelete();
-            $table->foreignId('conductor_id')->nullable()->constrained('conductores')->nullOnDelete();
-            $table->foreignId('lote_id')->nullable()->constrained('lotes_pedidos')->nullOnDelete();
+            $table->foreignId('viaje_id')->nullable()->constrained('viajes')->nullOnDelete();
             $table->string('tipo_servicio', 20)->default('estándar')->index();
             $table->string('estado', 30)->default('recibido')->index();
             $table->uuid('client_uuid')->nullable()->unique();
@@ -66,7 +65,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->index(['cliente_id', 'estado']);
-            $table->index(['conductor_id', 'estado']);
+            $table->index('viaje_id');
             $table->index(['estado', 'tipo_servicio', 'fecha_recogida_agendada']);
         });
     }

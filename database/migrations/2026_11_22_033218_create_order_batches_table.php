@@ -11,12 +11,12 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('lotes_pedidos', function (Blueprint $table) {
+        Schema::create('viajes', function (Blueprint $table) {
             $table->id();
             $table->string('code', 20)->unique();
             $table->foreignId('conductor_id')->nullable()->constrained('conductores')->nullOnDelete();
-            $table->string('tipo_servicio', 20)->default('standard');
-            $table->string('estado', 20)->default('open')->index();
+            $table->string('tipo_servicio', 20)->default('estándar');
+            $table->string('estado', 20)->default('abierto')->index();
             $table->date('fecha_agendada');
             $table->timestamp('hora_corte')->nullable();
             $table->timestamp('asignado_el')->nullable();
@@ -32,6 +32,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('lotes_pedidos');
+        Schema::dropIfExists('viajes');
     }
 };

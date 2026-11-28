@@ -58,13 +58,13 @@ class UserManagementTest extends TestCase
                 'email' => 'nuevo@example.com',
                 'password' => 'password',
                 'password_confirmation' => 'password',
-                'roles' => ['user'],
+                'roles' => ['usuario'],
             ])
             ->assertRedirect(route('users.index'));
 
         $user = User::query()->where('email', 'nuevo@example.com')->firstOrFail();
 
-        $this->assertTrue($user->hasRole('user'));
+        $this->assertTrue($user->hasRole('usuario'));
     }
 
     public function test_admins_can_update_users(): void
@@ -108,7 +108,7 @@ class UserManagementTest extends TestCase
 
     public function test_new_users_receive_the_user_role_when_registering(): void
     {
-        Role::findOrCreate('user', 'web');
+        Role::findOrCreate('usuario', 'web');
 
         $this->post('/register', [
             'name' => 'Registrado',
@@ -119,6 +119,6 @@ class UserManagementTest extends TestCase
 
         $user = User::query()->where('email', 'registrado@example.com')->firstOrFail();
 
-        $this->assertTrue($user->hasRole('user'));
+        $this->assertTrue($user->hasRole('usuario'));
     }
 }

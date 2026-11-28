@@ -2,9 +2,9 @@
 
 namespace Database\Seeders;
 
-use App\Models\Driver;
-use App\Models\DriverDocument;
-use App\Models\DriverWallet;
+use App\Models\BilleteraConductor;
+use App\Models\Conductor;
+use App\Models\DocumentoConductor;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -35,7 +35,7 @@ class DemoUsersSeeder extends Seeder
                 'email_verified_at' => now(),
             ],
         );
-        $demo->syncRoles([Role::findByName('user', 'web')]);
+        $demo->syncRoles([Role::findByName('usuario', 'web')]);
 
         $client = User::updateOrCreate(
             ['email' => 'cliente@example.com'],
@@ -48,8 +48,8 @@ class DemoUsersSeeder extends Seeder
                 'email_verified_at' => now(),
             ],
         );
-        $client->syncRoles([Role::findByName('client', 'web')]);
-        $client->addresses()->updateOrCreate(
+        $client->syncRoles([Role::findByName('cliente', 'web')]);
+        $client->direcciones()->updateOrCreate(
             ['tipo' => 'Principal'],
             [
                 'sector' => 'Sector 4, Carúpano',
@@ -73,9 +73,9 @@ class DemoUsersSeeder extends Seeder
                 'email_verified_at' => now(),
             ],
         );
-        $driverUser->syncRoles([Role::findByName('driver', 'web')]);
+        $driverUser->syncRoles([Role::findByName('conductor', 'web')]);
 
-        $driver = Driver::updateOrCreate(
+        $driver = Conductor::updateOrCreate(
             ['usuario_id' => $driverUser->id],
             [
                 'direccion' => 'Sector 6, Yaguaraparo',
@@ -86,7 +86,7 @@ class DemoUsersSeeder extends Seeder
                 'anio' => 2018,
                 'color' => 'Blanco',
                 'placa' => 'V-12345',
-                'estatus' => Driver::ESTATUS_APROBADO,
+                'estatus' => Conductor::ESTATUS_APROBADO,
                 'aprobado_el' => now()->subDays(2),
                 'disponible' => true,
                 'calificacion_promedio' => 4.7,
@@ -96,32 +96,32 @@ class DemoUsersSeeder extends Seeder
 
         $driver->aprobadoPor()->associate($admin)->save();
 
-        DriverDocument::updateOrCreate(
-            ['conductor_id' => $driver->id, 'tipo' => DriverDocument::TIPO_CEDULA_FRENTE],
-            ['path' => 'documentos/cedula-frente.jpg', 'estado' => DriverDocument::ESTADO_APROBADO],
+        DocumentoConductor::updateOrCreate(
+            ['conductor_id' => $driver->id, 'tipo' => DocumentoConductor::TIPO_CEDULA_FRENTE],
+            ['path' => 'documentos/cedula-frente.jpg', 'estado' => DocumentoConductor::ESTADO_APROBADO],
         );
-        DriverDocument::updateOrCreate(
-            ['conductor_id' => $driver->id, 'tipo' => DriverDocument::TIPO_LICENCIA],
-            ['path' => 'documentos/licencia.jpg', 'estado' => DriverDocument::ESTADO_APROBADO],
+        DocumentoConductor::updateOrCreate(
+            ['conductor_id' => $driver->id, 'tipo' => DocumentoConductor::TIPO_LICENCIA],
+            ['path' => 'documentos/licencia.jpg', 'estado' => DocumentoConductor::ESTADO_APROBADO],
         );
-        DriverDocument::updateOrCreate(
-            ['conductor_id' => $driver->id, 'tipo' => DriverDocument::TIPO_CERTIFICADO_MEDICO],
-            ['path' => 'documentos/certificado-medico.jpg', 'estado' => DriverDocument::ESTADO_APROBADO],
+        DocumentoConductor::updateOrCreate(
+            ['conductor_id' => $driver->id, 'tipo' => DocumentoConductor::TIPO_CERTIFICADO_MEDICO],
+            ['path' => 'documentos/certificado-medico.jpg', 'estado' => DocumentoConductor::ESTADO_APROBADO],
         );
-        DriverDocument::updateOrCreate(
-            ['conductor_id' => $driver->id, 'tipo' => DriverDocument::TIPO_CARNET_CIRCULACION],
-            ['path' => 'documentos/carnet-circulacion.jpg', 'estado' => DriverDocument::ESTADO_APROBADO],
+        DocumentoConductor::updateOrCreate(
+            ['conductor_id' => $driver->id, 'tipo' => DocumentoConductor::TIPO_CARNET_CIRCULACION],
+            ['path' => 'documentos/carnet-circulacion.jpg', 'estado' => DocumentoConductor::ESTADO_APROBADO],
         );
-        DriverDocument::updateOrCreate(
-            ['conductor_id' => $driver->id, 'tipo' => DriverDocument::TIPO_MOTO_ACTUAL],
-            ['path' => 'documentos/moto-actual.jpg', 'estado' => DriverDocument::ESTADO_APROBADO],
+        DocumentoConductor::updateOrCreate(
+            ['conductor_id' => $driver->id, 'tipo' => DocumentoConductor::TIPO_MOTO_ACTUAL],
+            ['path' => 'documentos/moto-actual.jpg', 'estado' => DocumentoConductor::ESTADO_APROBADO],
         );
-        DriverDocument::updateOrCreate(
-            ['conductor_id' => $driver->id, 'tipo' => DriverDocument::TIPO_SELFIE],
-            ['path' => 'documentos/selfie-cedula.jpg', 'estado' => DriverDocument::ESTADO_APROBADO],
+        DocumentoConductor::updateOrCreate(
+            ['conductor_id' => $driver->id, 'tipo' => DocumentoConductor::TIPO_SELFIE],
+            ['path' => 'documentos/selfie-cedula.jpg', 'estado' => DocumentoConductor::ESTADO_APROBADO],
         );
 
-        DriverWallet::updateOrCreate(
+        BilleteraConductor::updateOrCreate(
             ['conductor_id' => $driver->id],
             [
                 'saldo_a_favor' => 145.50,

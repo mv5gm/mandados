@@ -2,8 +2,8 @@
 
 namespace Database\Seeders;
 
-use App\Models\ExchangeRate;
-use App\Models\Setting;
+use App\Models\Ajuste;
+use App\Models\TasaCambio;
 use Illuminate\Database\Seeder;
 
 class SettingsSeeder extends Seeder
@@ -28,13 +28,13 @@ class SettingsSeeder extends Seeder
         ];
 
         foreach ($defaults as $clave => [$valor, $tipo]) {
-            Setting::updateOrCreate(
+            Ajuste::updateOrCreate(
                 ['clave' => $clave],
                 ['valor' => $valor, 'tipo' => $tipo, 'grupo' => 'pricing', 'etiqueta' => $clave],
             );
         }
 
-        ExchangeRate::updateOrCreate(
+        TasaCambio::updateOrCreate(
             ['moneda' => 'USD', 'fecha_efectiva' => now()->startOfDay()],
             ['tasa' => 41.00, 'activo' => true],
         );

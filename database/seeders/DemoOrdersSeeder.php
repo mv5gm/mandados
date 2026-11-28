@@ -2,12 +2,12 @@
 
 namespace Database\Seeders;
 
-use App\Models\Driver;
-use App\Models\Order;
-use App\Models\OrderBatch;
-use App\Models\OrderRating;
-use App\Models\Payment;
+use App\Models\CalificacionPedido;
+use App\Models\Conductor;
+use App\Models\Pago;
+use App\Models\Pedido;
 use App\Models\User;
+use App\Models\Viaje;
 use Illuminate\Database\Seeder;
 
 class DemoOrdersSeeder extends Seeder
@@ -18,19 +18,19 @@ class DemoOrdersSeeder extends Seeder
     public function run(): void
     {
         $client = User::firstWhere('email', 'cliente@example.com') ?? User::first();
-        $driver = Driver::firstWhere('placa', 'V-12345') ?? Driver::first();
+        $driver = Conductor::firstWhere('placa', 'V-12345') ?? Conductor::first();
         $rate = 41.00;
 
-        $recibido = Order::updateOrCreate(
+        $recibido = Pedido::updateOrCreate(
             ['code' => 'MND-000001'],
             [
                 'cliente_id' => $client->id,
                 'tracking_mrw' => 'TRK-261111-0001',
                 'remitente' => 'Tienda Cashea',
-                'rango_peso' => Order::WEIGHT_UNDER_2,
-                'tipo_paquete' => Order::PACKAGE_ENVELOPE,
-                'tipo_servicio' => Order::SERVICE_TYPE_STANDARD,
-                'estado' => Order::STATUS_RECEIVED,
+                'rango_peso' => Pedido::WEIGHT_UNDER_2,
+                'tipo_paquete' => Pedido::PACKAGE_ENVELOPE,
+                'tipo_servicio' => Pedido::SERVICE_TYPE_STANDARD,
+                'estado' => Pedido::STATUS_RECEIVED,
                 'sector_entrega' => 'Sector 4, Carúpano',
                 'calle_entrega' => 'Avenida Libertad, Edificio Los Pinos, PB',
                 'referencia_entrega' => 'Cerca del campo de fútbol principal',
@@ -43,8 +43,8 @@ class DemoOrdersSeeder extends Seeder
                 'total_usd' => 3.50,
                 'tasa_cambio' => $rate,
                 'total_ves' => 3.50 * $rate,
-                'metodo_pago' => Order::PAYMENT_CASH_USD,
-                'estado_pago' => Order::PAYMENT_PENDING,
+                'metodo_pago' => Pedido::PAYMENT_CASH_USD,
+                'estado_pago' => Pedido::PAYMENT_PENDING,
                 'comision_plataforma_porc' => 25,
                 'comision_conductor_porc' => 75,
                 'ganancia_conductor_usd' => 0,
@@ -52,40 +52,39 @@ class DemoOrdersSeeder extends Seeder
             ],
         );
 
-        Payment::updateOrCreate(
-            ['pedido_id' => $recibido->id, 'metodo' => Order::PAYMENT_CASH_USD],
+        Pago::updateOrCreate(
+            ['pedido_id' => $recibido->id, 'metodo' => Pedido::PAYMENT_CASH_USD],
             [
                 'moneda' => 'USD',
                 'monto' => 3.50,
                 'monto_usd' => 3.50,
                 'referencia' => 'PYM-000001',
-                'estado' => Payment::ESTADO_PENDIENTE,
+                'estado' => Pago::ESTADO_PENDIENTE,
             ],
         );
 
-        $lote = OrderBatch::updateOrCreate(
-            ['code' => 'BATCH-STAN1'],
+        $viaje = Viaje::updateOrCreate(
+            ['code' => 'VJE-STAN1'],
             [
                 'conductor_id' => $driver->id,
-                'tipo_servicio' => Order::SERVICE_TYPE_STANDARD,
-                'estado' => OrderBatch::ESTADO_ASIGNADO,
+                'tipo_servicio' => Pedido::SERVICE_TYPE_STANDARD,
+                'estado' => Viaje::ESTADO_ASIGNADO,
                 'fecha_agendada' => now()->addDay()->toDateString(),
                 'asignado_el' => now(),
             ],
         );
 
-        $asignado = Order::updateOrCreate(
+        $asignado = Pedido::updateOrCreate(
             ['code' => 'MND-000002'],
             [
                 'cliente_id' => $client->id,
-                'conductor_id' => $driver->id,
-                'lote_id' => $lote->id,
+                'viaje_id' => $viaje->id,
                 'tracking_mrw' => 'TRK-261111-0002',
                 'remitente' => 'Ventas Sur',
-                'rango_peso' => Order::WEIGHT_2_5,
-                'tipo_paquete' => Order::PACKAGE_MEDIUM_BOX,
-                'tipo_servicio' => Order::SERVICE_TYPE_STANDARD,
-                'estado' => Order::STATUS_ASSIGNED,
+                'rango_peso' => Pedido::WEIGHT_2_5,
+                'tipo_paquete' => Pedido::PACKAGE_MEDIUM_BOX,
+                'tipo_servicio' => Pedido::SERVICE_TYPE_STANDARD,
+                'estado' => Pedido::STATUS_ASSIGNED,
                 'sector_entrega' => 'Sector 6, Yaguaraparo',
                 'calle_entrega' => 'Avenida Miranda',
                 'referencia_entrega' => 'Cerca del Aeropuerto',
@@ -98,25 +97,24 @@ class DemoOrdersSeeder extends Seeder
                 'total_usd' => 3.50,
                 'tasa_cambio' => $rate,
                 'total_ves' => 3.50 * $rate,
-                'metodo_pago' => Order::PAYMENT_CASH_VES,
-                'estado_pago' => Payment::ESTADO_PENDIENTE,
+                'metodo_pago' => Pedido::PAYMENT_CASH_VES,
+                'estado_pago' => Pago::ESTADO_PENDIENTE,
                 'comision_plataforma_porc' => 25,
                 'comision_conductor_porc' => 75,
                 'asignado_el' => now(),
             ],
         );
 
-        $entregado = Order::updateOrCreate(
+        $entregado = Pedido::updateOrCreate(
             ['code' => 'MND-000003'],
             [
                 'cliente_id' => $client->id,
-                'conductor_id' => $driver->id,
                 'tracking_mrw' => 'TRK-261111-0003',
                 'remitente' => 'Empresa ExpressZ',
-                'rango_peso' => Order::WEIGHT_UNDER_2,
-                'tipo_paquete' => Order::PACKAGE_ENVELOPE,
-                'tipo_servicio' => Order::SERVICE_TYPE_EXPRESS,
-                'estado' => Order::STATUS_DELIVERED,
+                'rango_peso' => Pedido::WEIGHT_UNDER_2,
+                'tipo_paquete' => Pedido::PACKAGE_ENVELOPE,
+                'tipo_servicio' => Pedido::SERVICE_TYPE_EXPRESS,
+                'estado' => Pedido::STATUS_DELIVERED,
                 'sector_entrega' => 'Sector 7, Yaguaraparo',
                 'calle_entrega' => 'Calle Libertad',
                 'referencia_entrega' => 'BloqueRO01, PB',
@@ -127,27 +125,27 @@ class DemoOrdersSeeder extends Seeder
                 'total_usd' => 10.00,
                 'tasa_cambio' => $rate,
                 'total_ves' => 10.00 * $rate,
-                'metodo_pago' => Order::PAYMENT_CASH_VES,
-                'estado_pago' => Payment::ESTADO_PENDIENTE,
+                'metodo_pago' => Pedido::PAYMENT_CASH_VES,
+                'estado_pago' => Pago::ESTADO_PENDIENTE,
                 'comision_plataforma_porc' => 25,
                 'comision_conductor_porc' => 75,
                 'entregado_el' => now(),
             ],
         );
 
-        Payment::updateOrCreate(
-            ['pedido_id' => $entregado->id, 'metodo' => Order::PAYMENT_CASH_VES],
+        Pago::updateOrCreate(
+            ['pedido_id' => $entregado->id, 'metodo' => Pedido::PAYMENT_CASH_VES],
             [
                 'moneda' => 'VES',
                 'monto' => 206.00,
                 'tasa' => $rate,
                 'monto_usd' => 10.00,
                 'referencia' => 'PYM-000003',
-                'estado' => Payment::ESTADO_PENDIENTE,
+                'estado' => Pago::ESTADO_PENDIENTE,
             ],
         );
 
-        OrderRating::updateOrCreate(
+        CalificacionPedido::updateOrCreate(
             ['pedido_id' => $entregado->id],
             [
                 'cliente_id' => $client->id,

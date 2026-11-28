@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable([
@@ -26,7 +27,7 @@ use Spatie\Permission\Traits\HasRoles;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, HasRoles, Notifiable;
+    use HasApiTokens, HasFactory, HasRoles, Notifiable;
 
     public const STATUS_ACTIVE = 'active';
 
@@ -52,43 +53,43 @@ class User extends Authenticatable
     }
 
     /**
-     * @return HasOne<Driver, $this>
+     * @return HasOne<Conductor, $this>
      */
-    public function driver(): HasOne
+    public function conductor(): HasOne
     {
-        return $this->hasOne(Driver::class);
+        return $this->hasOne(Conductor::class);
     }
 
     /**
-     * @return HasMany<ClientAddress, $this>
+     * @return HasMany<DireccionCliente, $this>
      */
-    public function addresses(): HasMany
+    public function direcciones(): HasMany
     {
-        return $this->hasMany(ClientAddress::class, 'cliente_id');
+        return $this->hasMany(DireccionCliente::class, 'cliente_id');
     }
 
     /**
-     * @return HasMany<Order, $this>
+     * @return HasMany<Pedido, $this>
      */
-    public function orders(): HasMany
+    public function pedidos(): HasMany
     {
-        return $this->hasMany(Order::class, 'cliente_id');
+        return $this->hasMany(Pedido::class, 'cliente_id');
     }
 
     /**
-     * @return HasMany<OrderRating, $this>
+     * @return HasMany<CalificacionPedido, $this>
      */
-    public function ratings(): HasMany
+    public function calificaciones(): HasMany
     {
-        return $this->hasMany(OrderRating::class, 'cliente_id');
+        return $this->hasMany(CalificacionPedido::class, 'cliente_id');
     }
 
     /**
-     * @return HasMany<DeviceToken, $this>
+     * @return HasMany<TokenDispositivo, $this>
      */
-    public function deviceTokens(): HasMany
+    public function tokensDispositivo(): HasMany
     {
-        return $this->hasMany(DeviceToken::class);
+        return $this->hasMany(TokenDispositivo::class);
     }
 
     public function isActive(): bool

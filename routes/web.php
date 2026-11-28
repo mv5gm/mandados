@@ -1,9 +1,11 @@
 <?php
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
-use App\Http\Controllers\ProfileController;
-use App\Http\Controllers\RoleController;
-use App\Http\Controllers\UserController;
+use App\Http\Controllers\PedidoController;
+use App\Http\Controllers\PerfilController;
+use App\Http\Controllers\RolController;
+use App\Http\Controllers\UsuarioController;
+use App\Http\Controllers\ViajeController;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -28,37 +30,63 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ]);
     })->name('dashboard');
 
-    Route::get('users', [UserController::class, 'index'])
+    Route::get('users', [UsuarioController::class, 'index'])
         ->middleware('permission:users.view')
         ->name('users.index');
-    Route::post('users', [UserController::class, 'store'])
+    Route::post('users', [UsuarioController::class, 'store'])
         ->middleware('permission:users.create')
         ->name('users.store');
-    Route::put('users/{user}', [UserController::class, 'update'])
+    Route::put('users/{user}', [UsuarioController::class, 'update'])
         ->middleware('permission:users.update')
         ->name('users.update');
-    Route::delete('users/{user}', [UserController::class, 'destroy'])
+    Route::delete('users/{user}', [UsuarioController::class, 'destroy'])
         ->middleware('permission:users.delete')
         ->name('users.destroy');
 
-    Route::get('roles', [RoleController::class, 'index'])
+    Route::get('pedidos', [PedidoController::class, 'index'])
+        ->middleware('permission:orders.view')
+        ->name('orders.index');
+    Route::post('pedidos', [PedidoController::class, 'store'])
+        ->middleware('permission:orders.create')
+        ->name('orders.store');
+    Route::put('pedidos/{order}', [PedidoController::class, 'update'])
+        ->middleware('permission:orders.update')
+        ->name('orders.update');
+    Route::delete('pedidos/{order}', [PedidoController::class, 'destroy'])
+        ->middleware('permission:orders.delete')
+        ->name('orders.destroy');
+
+    Route::get('viajes', [ViajeController::class, 'index'])
+        ->middleware('permission:batches.view')
+        ->name('viajes.index');
+    Route::post('viajes', [ViajeController::class, 'store'])
+        ->middleware('permission:batches.assign')
+        ->name('viajes.store');
+    Route::put('viajes/{viaje}', [ViajeController::class, 'update'])
+        ->middleware('permission:batches.assign')
+        ->name('viajes.update');
+    Route::delete('viajes/{viaje}', [ViajeController::class, 'destroy'])
+        ->middleware('permission:batches.assign')
+        ->name('viajes.destroy');
+
+    Route::get('roles', [RolController::class, 'index'])
         ->middleware('permission:roles.view')
         ->name('roles.index');
-    Route::post('roles', [RoleController::class, 'store'])
+    Route::post('roles', [RolController::class, 'store'])
         ->middleware('permission:roles.create')
         ->name('roles.store');
-    Route::put('roles/{role}', [RoleController::class, 'update'])
+    Route::put('roles/{role}', [RolController::class, 'update'])
         ->middleware('permission:roles.update')
         ->name('roles.update');
-    Route::delete('roles/{role}', [RoleController::class, 'destroy'])
+    Route::delete('roles/{role}', [RolController::class, 'destroy'])
         ->middleware('permission:roles.delete')
         ->name('roles.destroy');
 });
 
 Route::middleware('auth')->group(function () {
-    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    Route::get('/profile', [PerfilController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [PerfilController::class, 'update'])->name('profile.update');
+    Route::delete('/profile', [PerfilController::class, 'destroy'])->name('profile.destroy');
 });
 
 require __DIR__.'/auth.php';

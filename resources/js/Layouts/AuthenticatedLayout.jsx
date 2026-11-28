@@ -135,6 +135,34 @@ export default function AuthenticatedLayout({ header, children }) {
                                 </Link>
                             </li>
 
+                            {can('orders.view') && (
+                                <li className="nav-item">
+                                    <Link
+                                        href={route('orders.index')}
+                                        className={`nav-link ${
+                                            isActive('orders.*') ? 'active' : ''
+                                        }`}
+                                    >
+                                        <i className="nav-icon bi bi-box-seam"></i>
+                                        <p>Pedidos</p>
+                                    </Link>
+                                </li>
+                            )}
+
+                            {can('batches.view') && (
+                                <li className="nav-item">
+                                    <Link
+                                        href={route('viajes.index')}
+                                        className={`nav-link ${
+                                            isActive('viajes.*') ? 'active' : ''
+                                        }`}
+                                    >
+                                        <i className="nav-icon bi bi-truck"></i>
+                                        <p>Viajes</p>
+                                    </Link>
+                                </li>
+                            )}
+
                             {can('users.view') && (
                                 <li className="nav-item">
                                     <Link
@@ -150,44 +178,41 @@ export default function AuthenticatedLayout({ header, children }) {
                             )}
 
                             {can('roles.view') && (
-                                <li className="nav-item">
-                                    <Link
-                                        href={route('roles.index')}
+                                <li
+                                    className={`nav-item ${
+                                        isActive('roles.*') ? 'menu-open' : ''
+                                    }`}
+                                >
+                                    <a
+                                        href="#"
                                         className={`nav-link ${
                                             isActive('roles.*') ? 'active' : ''
                                         }`}
                                     >
-                                        <i className="nav-icon bi bi-shield-check"></i>
-                                        <p>Roles y permisos</p>
-                                    </Link>
+                                        <i className="nav-icon bi bi-gear"></i>
+                                        <p>
+                                            Configuración
+                                            <i className="nav-arrow bi bi-chevron-right"></i>
+                                        </p>
+                                    </a>
+                                    <ul className="nav nav-treeview">
+                                        <li className="nav-item">
+                                            <Link
+                                                href={route('roles.index')}
+                                                className={`nav-link ${
+                                                    isActive('roles.*')
+                                                        ? 'active'
+                                                        : ''
+                                                }`}
+                                            >
+                                                <i className="nav-icon bi bi-shield-check"></i>
+                                                <p>Roles y permisos</p>
+                                            </Link>
+                                        </li>
+                                    </ul>
                                 </li>
                             )}
 
-                            <li className="nav-header">CUENTA</li>
-
-                            <li className="nav-item">
-                                <Link
-                                    href={route('profile.edit')}
-                                    className={`nav-link ${
-                                        isActive('profile.*') ? 'active' : ''
-                                    }`}
-                                >
-                                    <i className="nav-icon bi bi-person"></i>
-                                    <p>Mi perfil</p>
-                                </Link>
-                            </li>
-
-                            <li className="nav-item">
-                                <Link
-                                    href={route('logout')}
-                                    method="post"
-                                    as="button"
-                                    className="nav-link text-start w-100"
-                                >
-                                    <i className="nav-icon bi bi-box-arrow-right"></i>
-                                    <p>Cerrar sesión</p>
-                                </Link>
-                            </li>
                         </ul>
                     </nav>
                 </div>

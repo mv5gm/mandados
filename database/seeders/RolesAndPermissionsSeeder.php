@@ -79,11 +79,11 @@ class RolesAndPermissionsSeeder extends Seeder
         $adminRole->syncPermissions($permissions);
 
         // Rol básico de sistema (se mantiene para compatibilidad con auth legada)
-        $userRole = Role::findOrCreate('user', 'web');
+        $userRole = Role::findOrCreate('usuario', 'web');
         $userRole->syncPermissions([]);
 
         // Perfiles del nuevo documento tecnico
-        $clientRole = Role::findOrCreate('client', 'web');
+        $clientRole = Role::findOrCreate('cliente', 'web');
         $clientRole->syncPermissions([
             'orders.view',
             'orders.create',
@@ -93,7 +93,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'payments.view',
         ]);
 
-        $driverRole = Role::findOrCreate('driver', 'web');
+        $driverRole = Role::findOrCreate('conductor', 'web');
         $driverRole->syncPermissions([
             'orders.view',
             'orders.update',

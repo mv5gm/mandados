@@ -44,7 +44,7 @@ class RegisteredUserController extends Controller
             'password' => Hash::make($request->password),
         ]);
 
-        $user->assignRole(Role::findOrCreate('user', 'web'));
+        $user->assignRole(Role::findOrCreate('usuario', 'web'));
 
         event(new Registered($user));
 

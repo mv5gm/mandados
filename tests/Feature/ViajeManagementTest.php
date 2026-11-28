@@ -1,0 +1,127 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Conductor;
+use App\Models\Pedido;
+use App\Models\User;
+use App\Models\Viaje;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Permission\PermissionRegistrar;
+use Tests\TestCase;
+
+class ViajeManagementTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    private Conductor $conductor;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(DatabaseSeeder::class);
+
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $this->admin = User::query()->where('email', 'admin@example.com')->firstOrFail();
+        $this->conductor = Conductor::query()->where('placa', 'V-12345')->firstOrFail();
+    }
+
+    public function test_guests_cannot_access_trips(): void
+    {
+        $this->get(route('viajes.index'))->assertRedirect(route('login'));
+    }
+
+    public function test_users_without_permission_cannot_access_trips(): void
+    {
+        $user = User::query()->where('email', 'demo@example.com')->firstOrFail();
+
+        $this->actingAs($user)->get(route('viajes.index'))->assertForbidden();
+    }
+
+    public function test_admins_can_see_the_trips_list(): void
+    {
+        $this->actingAs($this->admin)
+            ->get(route('viajes.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Viajes/Index')
+                ->has('viajes.data')
+                ->has('stats')
+                ->has('conductores'));
+    }
+
+    public function test_admins_can_create_trips(): void
+    {
+        $this->actingAs($this->admin)
+            ->post(route('viajes.store'), [
+                'conductor_id' => $this->conductor->id,
+                'tipo_servicio' => Pedido::SERVICE_TYPE_STANDARD,
+                'estado' => Viaje::ESTADO_ASIGNADO,
+                'fecha_agendada' => now()->addDay()->toDateString(),
+                'hora_corte' => now()->addDay()->setTime(19, 0)->format('Y-m-d H:i:s'),
+            ])
+            ->assertRedirect(route('viajes.index'));
+
+        $viaje = Viaje::query()->latest('id')->firstOrFail();
+
+        $this->assertStringStartsWith('VJE-', $viaje->code);
+        $this->assertSame($this->conductor->id, $viaje->conductor_id);
+        $this->assertSame(Viaje::ESTADO_ASIGNADO, $viaje->estado);
+        $this->assertNotNull($viaje->asignado_el);
+    }
+
+    public function test_trips_require_a_conductor_and_valid_data(): void
+    {
+        $this->actingAs($this->admin)
+            ->post(route('viajes.store'), [])
+            ->assertSessionHasErrors([
+                'conductor_id',
+                'tipo_servicio',
+                'estado',
+                'fecha_agendada',
+            ]);
+    }
+
+    public function test_admins_can_update_trips(): void
+    {
+        $viaje = Viaje::query()->where('code', 'VJE-STAN1')->firstOrFail();
+
+        $this->actingAs($this->admin)
+            ->put(route('viajes.update', $viaje), [
+                'code' => $viaje->code,
+                'conductor_id' => $this->conductor->id,
+                'tipo_servicio' => Pedido::SERVICE_TYPE_EXPRESS,
+                'estado' => Viaje::ESTADO_COMPLETADO,
+                'fecha_agendada' => now()->toDateString(),
+            ])
+            ->assertRedirect(route('viajes.index'));
+
+        $viaje->refresh();
+
+        $this->assertSame(Pedido::SERVICE_TYPE_EXPRESS, $viaje->tipo_servicio);
+        $this->assertSame(Viaje::ESTADO_COMPLETADO, $viaje->estado);
+        $this->assertNotNull($viaje->completado_el);
+    }
+
+    public function test_deleting_a_trip_keeps_its_orders_unassigned(): void
+    {
+        $viaje = Viaje::query()->where('code', 'VJE-STAN1')->firstOrFail();
+        $order = Pedido::query()->where('viaje_id', $viaje->id)->firstOrFail();
+
+        $this->actingAs($this->admin)
+            ->delete(route('viajes.destroy', $viaje))
+            ->assertRedirect(route('viajes.index'));
+
+        $this->assertDatabaseMissing('viajes', ['id' => $viaje->id]);
+        $this->assertDatabaseHas('pedidos', [
+            'id' => $order->id,
+            'viaje_id' => null,
+        ]);
+    }
+}
