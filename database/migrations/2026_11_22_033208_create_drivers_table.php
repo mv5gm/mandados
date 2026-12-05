@@ -22,6 +22,7 @@ return new class extends Migration
             $table->unsignedSmallInteger('anio');
             $table->string('color', 40);
             $table->string('placa', 20)->unique();
+            $table->unsignedSmallInteger('peso_maximo_kg')->default(30);
             $table->string('estatus', 20)->default('pending')->index();
             $table->timestamp('aprobado_el')->nullable();
             $table->foreignId('aprobado_por')->nullable()->constrained('users')->nullOnDelete();

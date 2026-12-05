@@ -22,7 +22,7 @@ class HistorialEstadoPedidoFactory extends Factory
         return [
             'pedido_id' => Pedido::factory(),
             'estado' => Pedido::STATUS_RECEIVED,
-            'notas' => fake()->optional()->text(),
+            'notes' => fake()->optional()->text(),
             'cambiado_por' => User::factory(),
         ];
     }

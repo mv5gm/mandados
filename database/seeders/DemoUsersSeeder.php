@@ -86,6 +86,7 @@ class DemoUsersSeeder extends Seeder
                 'anio' => 2018,
                 'color' => 'Blanco',
                 'placa' => 'V-12345',
+                'peso_maximo_kg' => 25,
                 'estatus' => Conductor::ESTATUS_APROBADO,
                 'aprobado_el' => now()->subDays(2),
                 'disponible' => true,
@@ -130,5 +131,18 @@ class DemoUsersSeeder extends Seeder
                 'total_pagado' => 200.00,
             ],
         );
+
+        $collector = User::updateOrCreate(
+            ['email' => 'colector@example.com'],
+            [
+                'name' => 'Colector Demo',
+                'cedula' => '18999999',
+                'phone' => '+58 414-000-0000',
+                'password' => Hash::make('password'),
+                'status' => User::STATUS_ACTIVE,
+                'email_verified_at' => now(),
+            ],
+        );
+        $collector->syncRoles([Role::findByName('Colector', 'web')]);
     }
 }

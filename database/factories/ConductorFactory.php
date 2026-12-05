@@ -28,6 +28,7 @@ class ConductorFactory extends Factory
             'anio' => fake()->numberBetween(2000, 2026),
             'color' => fake()->safeColorName(),
             'placa' => fake()->unique()->bothify('AS###-##'),
+            'peso_maximo_kg' => fake()->randomElement([15, 20, 25, 30]),
             'estatus' => Conductor::ESTATUS_PENDIENTE,
             'aprobado_el' => null,
             'disponible' => false,

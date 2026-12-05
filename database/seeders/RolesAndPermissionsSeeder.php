@@ -64,6 +64,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'settings.update',
             'exchange_rates.view',
             'exchange_rates.create',
+            'exchange_rates.update',
+            'exchange_rates.delete',
 
             // Reportes y calificaciones
             'reports.view',
@@ -100,6 +102,19 @@ class RolesAndPermissionsSeeder extends Seeder
             'payments.view',
             'wallets.view',
             'batches.view',
+        ]);
+
+        // Colector: acceso completo a los módulos de pedidos y viajes
+        $collectorRole = Role::findOrCreate('Colector', 'web');
+        $collectorRole->syncPermissions([
+            'orders.view',
+            'orders.create',
+            'orders.update',
+            'orders.delete',
+            'orders.validate',
+            'orders.assign',
+            'batches.view',
+            'batches.assign',
         ]);
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();

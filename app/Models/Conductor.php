@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'anio',
     'color',
     'placa',
+    'peso_maximo_kg',
     'estatus',
     'aprobado_el',
     'aprobado_por',
@@ -54,6 +55,7 @@ class Conductor extends Model
     {
         return [
             'anio' => 'integer',
+            'peso_maximo_kg' => 'integer',
             'aprobado_el' => 'datetime',
             'disponible' => 'boolean',
             'ultima_asignacion_el' => 'datetime',

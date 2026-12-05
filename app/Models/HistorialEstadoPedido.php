@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['pedido_id', 'estado', 'notas', 'cambiado_por'])]
+#[Fillable(['pedido_id', 'estado', 'notes', 'cambiado_por'])]
 class HistorialEstadoPedido extends Model
 {
     protected $table = 'historial_pedidos';

@@ -6,6 +6,7 @@ export default function AuthenticatedLayout({ header, children }) {
     const { auth, flash } = usePage().props;
     const user = auth.user;
     const can = (permission) => auth.permissions.includes(permission);
+    const isAdmin = () => auth.roles.includes('admin');
     const isActive = (pattern) => route().current(pattern);
 
     useEffect(() => {
@@ -177,16 +178,22 @@ export default function AuthenticatedLayout({ header, children }) {
                                 </li>
                             )}
 
-                            {can('roles.view') && (
+                            {(can('roles.view') || isAdmin()) && (
                                 <li
                                     className={`nav-item ${
-                                        isActive('roles.*') ? 'menu-open' : ''
+                                        isActive('roles.*') ||
+                                        isActive('tasas-cambio.*')
+                                            ? 'menu-open'
+                                            : ''
                                     }`}
                                 >
                                     <a
                                         href="#"
                                         className={`nav-link ${
-                                            isActive('roles.*') ? 'active' : ''
+                                            isActive('roles.*') ||
+                                            isActive('tasas-cambio.*')
+                                                ? 'active'
+                                                : ''
                                         }`}
                                     >
                                         <i className="nav-icon bi bi-gear"></i>
@@ -209,6 +216,25 @@ export default function AuthenticatedLayout({ header, children }) {
                                                 <p>Roles y permisos</p>
                                             </Link>
                                         </li>
+                                        {isAdmin() && (
+                                            <li className="nav-item">
+                                                <Link
+                                                    href={route(
+                                                        'tasas-cambio.index',
+                                                    )}
+                                                    className={`nav-link ${
+                                                        isActive(
+                                                            'tasas-cambio.*',
+                                                        )
+                                                            ? 'active'
+                                                            : ''
+                                                    }`}
+                                                >
+                                                    <i className="nav-icon bi bi-currency-exchange"></i>
+                                                    <p>Tasas de cambio</p>
+                                                </Link>
+                                            </li>
+                                        )}
                                     </ul>
                                 </li>
                             )}

@@ -42,6 +42,12 @@ const ORDER_STATUSES = {
     cancelado: 'Cancelado',
 };
 
+const WEIGHT_LABELS = {
+    menos_2: 'Menos de 2 kg',
+    '2_5': '2 a 5 kg',
+    '5_10': '5 a 10 kg',
+};
+
 const emptyForm = {
     code: '',
     conductor_id: '',
@@ -49,9 +55,16 @@ const emptyForm = {
     estado: 'abierto',
     fecha_agendada: new Date().toISOString().slice(0, 10),
     hora_corte: '',
+    pedidos: [],
 };
 
-export default function Index({ viajes, stats, conductores, filters }) {
+export default function Index({
+    viajes,
+    stats,
+    conductores,
+    pedidosDisponibles,
+    filters,
+}) {
     const { auth } = usePage().props;
     const can = (permission) => auth.permissions.includes(permission);
 
@@ -62,6 +75,18 @@ export default function Index({ viajes, stats, conductores, filters }) {
     const [detailViaje, setDetailViaje] = useState(null);
 
     const form = useForm({ ...emptyForm });
+
+    const conductorSeleccionado = conductores.find(
+        (conductor) => String(conductor.id) === String(form.data.conductor_id),
+    );
+    const capacidadKg = Number(conductorSeleccionado?.peso_maximo_kg ?? 0);
+    const pedidosSeleccionados = pedidosDisponibles.filter((pedido) =>
+        form.data.pedidos.map(String).includes(String(pedido.id)),
+    );
+    const pesoSeleccionadoKg = pedidosSeleccionados.reduce(
+        (total, pedido) => total + Number(pedido.peso_kg ?? 0),
+        0,
+    );
 
     const openCreateModal = () => {
         setEditingViaje(null);
@@ -79,6 +104,7 @@ export default function Index({ viajes, stats, conductores, filters }) {
             estado: viaje.estado ?? 'abierto',
             fecha_agendada: viaje.fecha_agendada ?? '',
             hora_corte: viaje.hora_corte ?? '',
+            pedidos: (viaje.pedidos ?? []).map((pedido) => pedido.id),
         });
         form.clearErrors();
         setIsModalOpen(true);
@@ -494,6 +520,7 @@ export default function Index({ viajes, stats, conductores, filters }) {
                                             {conductor.user
                                                 ? ` — ${conductor.user.name}`
                                                 : ''}
+                                            {` · ${conductor.peso_maximo_kg ?? 0} kg máx.`}
                                         </option>
                                     ))}
                                 </select>
@@ -601,6 +628,67 @@ export default function Index({ viajes, stats, conductores, filters }) {
                                     message={form.errors.hora_corte}
                                 />
                             </div>
+
+                            <div className="col-12">
+                                <InputLabel
+                                    htmlFor="pedidos"
+                                    value="Pedidos del viaje"
+                                />
+                                <select
+                                    id="pedidos"
+                                    multiple
+                                    size="6"
+                                    className="form-select mt-1"
+                                    value={form.data.pedidos.map(String)}
+                                    onChange={(event) =>
+                                        form.setData(
+                                            'pedidos',
+                                            Array.from(
+                                                event.target.selectedOptions,
+                                            ).map((option) => Number(option.value)),
+                                        )
+                                    }
+                                >
+                                    {pedidosDisponibles
+                                        .filter(
+                                            (pedido) =>
+                                                !pedido.viaje_id ||
+                                                pedido.viaje_id ===
+                                                    editingViaje?.id,
+                                        )
+                                        .map((pedido) => (
+                                            <option
+                                                key={pedido.id}
+                                                value={pedido.id}
+                                            >
+                                                {pedido.code} —{' '}
+                                                {pedido.cliente ?? 'Sin cliente'}{' '}
+                                                ·{' '}
+                                                {WEIGHT_LABELS[
+                                                    pedido.rango_peso
+                                                ] ?? pedido.rango_peso}{' '}
+                                                ({pedido.peso_kg} kg)
+                                            </option>
+                                        ))}
+                                </select>
+                                <div className="d-flex flex-wrap justify-content-between gap-2 mt-1">
+                                    <small className="text-secondary">
+                                        Mantén presionada la tecla Ctrl para
+                                        seleccionar varios pedidos.
+                                    </small>
+                                    <small
+                                        className={
+                                            pesoSeleccionadoKg > capacidadKg
+                                                ? 'text-danger fw-semibold'
+                                                : 'text-secondary'
+                                        }
+                                    >
+                                        Peso seleccionado: {pesoSeleccionadoKg}{' '}
+                                        kg / Capacidad: {capacidadKg} kg
+                                    </small>
+                                </div>
+                                <InputError message={form.errors.pedidos} />
+                            </div>
                         </div>
                     </div>
 
@@ -648,6 +736,7 @@ export default function Index({ viajes, stats, conductores, filters }) {
                             <tr>
                                 <th className="ps-3">Pedido</th>
                                 <th>Cliente</th>
+                                <th>Peso</th>
                                 <th>Estado</th>
                                 <th className="text-end pe-3">Total</th>
                             </tr>
@@ -656,7 +745,7 @@ export default function Index({ viajes, stats, conductores, filters }) {
                             {detailViaje?.pedidos.length === 0 && (
                                 <tr>
                                     <td
-                                        colSpan="4"
+                                        colSpan="5"
                                         className="text-center text-secondary py-4"
                                     >
                                         Este viaje todavía no tiene pedidos.
@@ -670,6 +759,7 @@ export default function Index({ viajes, stats, conductores, filters }) {
                                         {pedido.code}
                                     </td>
                                     <td>{pedido.cliente ?? '—'}</td>
+                                    <td>{pedido.peso_kg ?? '—'} kg</td>
                                     <td>
                                         <span className="badge text-bg-light border">
                                             {ORDER_STATUSES[pedido.estado] ??

@@ -91,6 +91,17 @@ class Pedido extends Model
 
     public const WEIGHT_5_10 = '5_10';
 
+    /**
+     * Peso máximo estimado (en kg) de cada rango de peso de un pedido.
+     *
+     * @var array<string, int>
+     */
+    public const PESOS_KG_POR_RANGO = [
+        self::WEIGHT_UNDER_2 => 2,
+        self::WEIGHT_2_5 => 5,
+        self::WEIGHT_5_10 => 10,
+    ];
+
     public const PACKAGE_ENVELOPE = 'sobre';
 
     public const PACKAGE_MEDIUM_BOX = 'caja_mediana';
@@ -115,6 +126,8 @@ class Pedido extends Model
 
     public const PAYMENT_ZINLI = 'zinli';
 
+    public const PAYMENT_ZELLE = 'zelle';
+
     public const PAYMENT_WALLY = 'wally';
 
     public const PAYMENT_PENDING = 'pendiente';
@@ -126,6 +139,14 @@ class Pedido extends Model
     public const PAYMENT_REJECTED = 'rechazado';
 
     public const PAYMENT_REFUNDED = 'reembolsado';
+
+    /**
+     * Peso máximo estimado del pedido según su rango de peso.
+     */
+    public function pesoEstimadoKg(): int
+    {
+        return self::PESOS_KG_POR_RANGO[$this->rango_peso] ?? 0;
+    }
 
     /**
      * Get the attributes that should be cast.

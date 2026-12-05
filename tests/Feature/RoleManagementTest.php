@@ -50,6 +50,28 @@ class RoleManagementTest extends TestCase
                 ->has('permissions'));
     }
 
+    public function test_collector_role_has_access_to_orders_and_trips(): void
+    {
+        $role = Role::query()->where('name', 'Colector')->firstOrFail();
+
+        $this->assertEqualsCanonicalizing([
+            'orders.view',
+            'orders.create',
+            'orders.update',
+            'orders.delete',
+            'orders.validate',
+            'orders.assign',
+            'batches.view',
+            'batches.assign',
+        ], $role->permissions->pluck('name')->all());
+
+        $user = User::factory()->create();
+        $user->assignRole($role);
+
+        $this->actingAs($user)->get(route('orders.index'))->assertOk();
+        $this->actingAs($user)->get(route('viajes.index'))->assertOk();
+    }
+
     public function test_admins_can_create_roles_with_permissions(): void
     {
         $this->actingAs($this->admin)

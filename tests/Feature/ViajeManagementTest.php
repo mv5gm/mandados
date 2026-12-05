@@ -53,7 +53,8 @@ class ViajeManagementTest extends TestCase
                 ->component('Viajes/Index')
                 ->has('viajes.data')
                 ->has('stats')
-                ->has('conductores'));
+                ->has('conductores')
+                ->has('pedidosDisponibles'));
     }
 
     public function test_admins_can_create_trips(): void
@@ -74,6 +75,82 @@ class ViajeManagementTest extends TestCase
         $this->assertSame($this->conductor->id, $viaje->conductor_id);
         $this->assertSame(Viaje::ESTADO_ASIGNADO, $viaje->estado);
         $this->assertNotNull($viaje->asignado_el);
+    }
+
+    public function test_admins_can_assign_multiple_orders_to_a_trip(): void
+    {
+        $pedidos = Pedido::query()
+            ->whereIn('code', ['MND-000001', 'MND-000003'])
+            ->get();
+
+        $this->actingAs($this->admin)
+            ->post(route('viajes.store'), [
+                'conductor_id' => $this->conductor->id,
+                'tipo_servicio' => Pedido::SERVICE_TYPE_STANDARD,
+                'estado' => Viaje::ESTADO_ASIGNADO,
+                'fecha_agendada' => now()->addDay()->toDateString(),
+                'pedidos' => $pedidos->pluck('id')->all(),
+            ])
+            ->assertRedirect(route('viajes.index'));
+
+        $viaje = Viaje::query()->latest('id')->firstOrFail();
+
+        $this->assertSame(2, $viaje->pedidos()->count());
+
+        foreach ($pedidos as $pedido) {
+            $this->assertDatabaseHas('pedidos', [
+                'id' => $pedido->id,
+                'viaje_id' => $viaje->id,
+            ]);
+        }
+    }
+
+    public function test_selected_orders_cannot_exceed_the_vehicle_weight_capacity(): void
+    {
+        $this->conductor->update(['peso_maximo_kg' => 3]);
+
+        $pedidos = Pedido::query()
+            ->whereIn('code', ['MND-000001', 'MND-000002'])
+            ->get();
+
+        $this->actingAs($this->admin)
+            ->post(route('viajes.store'), [
+                'conductor_id' => $this->conductor->id,
+                'tipo_servicio' => Pedido::SERVICE_TYPE_STANDARD,
+                'estado' => Viaje::ESTADO_ASIGNADO,
+                'fecha_agendada' => now()->addDay()->toDateString(),
+                'pedidos' => $pedidos->pluck('id')->all(),
+            ])
+            ->assertSessionHasErrors('pedidos');
+
+        $this->assertSame(1, Viaje::query()->count());
+    }
+
+    public function test_updating_a_trip_replaces_its_assigned_orders(): void
+    {
+        $viaje = Viaje::query()->where('code', 'VJE-STAN1')->firstOrFail();
+        $nuevoPedido = Pedido::query()->where('code', 'MND-000001')->firstOrFail();
+        $pedidoAnterior = Pedido::query()->where('code', 'MND-000002')->firstOrFail();
+
+        $this->actingAs($this->admin)
+            ->put(route('viajes.update', $viaje), [
+                'code' => $viaje->code,
+                'conductor_id' => $this->conductor->id,
+                'tipo_servicio' => Pedido::SERVICE_TYPE_STANDARD,
+                'estado' => Viaje::ESTADO_ASIGNADO,
+                'fecha_agendada' => now()->addDay()->toDateString(),
+                'pedidos' => [$nuevoPedido->id],
+            ])
+            ->assertRedirect(route('viajes.index'));
+
+        $this->assertDatabaseHas('pedidos', [
+            'id' => $nuevoPedido->id,
+            'viaje_id' => $viaje->id,
+        ]);
+        $this->assertDatabaseHas('pedidos', [
+            'id' => $pedidoAnterior->id,
+            'viaje_id' => null,
+        ]);
     }
 
     public function test_trips_require_a_conductor_and_valid_data(): void

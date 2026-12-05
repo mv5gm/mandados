@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\PedidoController;
 use App\Http\Controllers\PerfilController;
 use App\Http\Controllers\RolController;
+use App\Http\Controllers\TasaCambioController;
 use App\Http\Controllers\UsuarioController;
 use App\Http\Controllers\ViajeController;
 use App\Models\User;
@@ -81,6 +82,19 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('roles/{role}', [RolController::class, 'destroy'])
         ->middleware('permission:roles.delete')
         ->name('roles.destroy');
+
+    Route::get('tasas-cambio', [TasaCambioController::class, 'index'])
+        ->middleware('role:admin')
+        ->name('tasas-cambio.index');
+    Route::post('tasas-cambio', [TasaCambioController::class, 'store'])
+        ->middleware('role:admin')
+        ->name('tasas-cambio.store');
+    Route::put('tasas-cambio/{tasa}', [TasaCambioController::class, 'update'])
+        ->middleware('role:admin')
+        ->name('tasas-cambio.update');
+    Route::delete('tasas-cambio/{tasa}', [TasaCambioController::class, 'destroy'])
+        ->middleware('role:admin')
+        ->name('tasas-cambio.destroy');
 });
 
 Route::middleware('auth')->group(function () {

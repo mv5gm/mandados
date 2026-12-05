@@ -5,9 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Conductor;
 use App\Models\Pedido;
 use App\Models\Viaje;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -23,23 +26,23 @@ class ViajeController extends Controller
 
         $viajes = Viaje::query()
             ->with([
-                'conductor:id,usuario_id,placa',
+                'conductor:id,usuario_id,placa,peso_maximo_kg',
                 'conductor.user:id,name',
-                'pedidos:id,viaje_id,code,cliente_id,estado,total_usd',
+                'pedidos:id,viaje_id,code,cliente_id,estado,rango_peso,total_usd',
                 'pedidos.cliente:id,name',
             ])
             ->withCount('pedidos')
             ->withSum('pedidos', 'total_usd')
-            ->when($search !== '', function ($query) use ($search): void {
-                $query->where(function ($query) use ($search): void {
+            ->when($search !== '', function (Builder $query) use ($search): void {
+                $query->where(function (Builder $query) use ($search): void {
                     $query->where('code', 'like', "%{$search}%")
-                        ->orWhereHas('conductor.user', fn ($query) => $query
+                        ->orWhereHas('conductor.user', fn (Builder $query) => $query
                             ->where('name', 'like', "%{$search}%"))
-                        ->orWhereHas('conductor', fn ($query) => $query
+                        ->orWhereHas('conductor', fn (Builder $query) => $query
                             ->where('placa', 'like', "%{$search}%"));
                 });
             })
-            ->when($estado !== '', fn ($query) => $query->where('estado', $estado))
+            ->when($estado !== '', fn (Builder $query) => $query->where('estado', $estado))
             ->latest('id')
             ->paginate(10)
             ->withQueryString()
@@ -58,14 +61,17 @@ class ViajeController extends Controller
                 'conductor' => $viaje->conductor ? [
                     'id' => $viaje->conductor->id,
                     'placa' => $viaje->conductor->placa,
+                    'peso_maximo_kg' => $viaje->conductor->peso_maximo_kg,
                     'name' => $viaje->conductor->user?->name,
                 ] : null,
-                'pedidos' => $viaje->pedidos->map(fn (Pedido $order): array => [
-                    'id' => $order->id,
-                    'code' => $order->code,
-                    'estado' => $order->estado,
-                    'total_usd' => $order->total_usd,
-                    'cliente' => $order->cliente?->name,
+                'pedidos' => $viaje->pedidos->map(fn (Pedido $pedido): array => [
+                    'id' => $pedido->id,
+                    'code' => $pedido->code,
+                    'estado' => $pedido->estado,
+                    'rango_peso' => $pedido->rango_peso,
+                    'peso_kg' => $pedido->pesoEstimadoKg(),
+                    'total_usd' => $pedido->total_usd,
+                    'cliente' => $pedido->cliente?->name,
                 ])->values(),
             ]);
 
@@ -84,7 +90,19 @@ class ViajeController extends Controller
             'conductores' => Conductor::query()
                 ->with('user:id,name')
                 ->orderBy('placa')
-                ->get(['id', 'usuario_id', 'placa']),
+                ->get(['id', 'usuario_id', 'placa', 'peso_maximo_kg']),
+            'pedidosDisponibles' => Pedido::query()
+                ->with('cliente:id,name')
+                ->orderBy('code')
+                ->get(['id', 'code', 'cliente_id', 'viaje_id', 'rango_peso'])
+                ->map(fn (Pedido $pedido): array => [
+                    'id' => $pedido->id,
+                    'code' => $pedido->code,
+                    'cliente' => $pedido->cliente?->name,
+                    'viaje_id' => $pedido->viaje_id,
+                    'rango_peso' => $pedido->rango_peso,
+                    'peso_kg' => $pedido->pesoEstimadoKg(),
+                ]),
             'filters' => [
                 'search' => $search,
                 'estado' => $estado,
@@ -98,11 +116,18 @@ class ViajeController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate($this->rules());
+        $pedidoIds = $this->pedidoIds($request);
 
-        $viaje = new Viaje($validated);
-        $viaje->code = $this->resolveCode($validated['code'] ?? null);
-        $this->stampStatus($viaje);
-        $viaje->save();
+        $this->ensureVehicleCapacity($validated['conductor_id'], $pedidoIds);
+
+        DB::transaction(function () use ($validated, $pedidoIds): void {
+            $viaje = new Viaje($validated);
+            $viaje->code = $this->resolveCode($validated['code'] ?? null);
+            $this->stampStatus($viaje);
+            $viaje->save();
+
+            $this->syncPedidos($viaje, $pedidoIds);
+        });
 
         return redirect()
             ->route('viajes.index')
@@ -115,15 +140,22 @@ class ViajeController extends Controller
     public function update(Request $request, Viaje $viaje): RedirectResponse
     {
         $validated = $request->validate($this->rules($viaje));
+        $pedidoIds = $this->pedidoIds($request);
 
-        $viaje->fill($validated);
+        $this->ensureVehicleCapacity($validated['conductor_id'], $pedidoIds);
 
-        if (filled($validated['code'] ?? null)) {
-            $viaje->code = $validated['code'];
-        }
+        DB::transaction(function () use ($viaje, $validated, $pedidoIds): void {
+            $viaje->fill($validated);
 
-        $this->stampStatus($viaje);
-        $viaje->save();
+            if (filled($validated['code'] ?? null)) {
+                $viaje->code = $validated['code'];
+            }
+
+            $this->stampStatus($viaje);
+            $viaje->save();
+
+            $this->syncPedidos($viaje, $pedidoIds);
+        });
 
         return redirect()
             ->route('viajes.index')
@@ -170,7 +202,68 @@ class ViajeController extends Controller
             ])],
             'fecha_agendada' => ['required', 'date'],
             'hora_corte' => ['nullable', 'date'],
+            'pedidos' => ['sometimes', 'array'],
+            'pedidos.*' => ['integer', 'exists:pedidos,id'],
         ];
+    }
+
+    /**
+     * Normalize the selected order ids.
+     *
+     * @return array<int, int>
+     */
+    private function pedidoIds(Request $request): array
+    {
+        $pedidos = $request->input('pedidos', []);
+
+        return array_values(array_unique(array_map('intval', (array) $pedidos)));
+    }
+
+    /**
+     * Ensure the selected orders do not exceed the driver's vehicle capacity.
+     *
+     * @param  array<int, int>  $pedidoIds
+     */
+    private function ensureVehicleCapacity(mixed $conductorId, array $pedidoIds): void
+    {
+        if ($pedidoIds === []) {
+            return;
+        }
+
+        $conductor = Conductor::query()->findOrFail($conductorId);
+        $pesoTotal = Pedido::query()
+            ->whereIn('id', $pedidoIds)
+            ->get(['rango_peso'])
+            ->sum(fn (Pedido $pedido): int => $pedido->pesoEstimadoKg());
+        $capacidad = (int) $conductor->peso_maximo_kg;
+
+        if ($pesoTotal > $capacidad) {
+            throw ValidationException::withMessages([
+                'pedidos' => sprintf(
+                    'El peso total de los pedidos seleccionados es de %d kg y supera la capacidad máxima del vehículo del conductor (%d kg).',
+                    $pesoTotal,
+                    $capacidad,
+                ),
+            ]);
+        }
+    }
+
+    /**
+     * Assign the selected orders to the trip and release the previous ones.
+     *
+     * @param  array<int, int>  $pedidoIds
+     */
+    private function syncPedidos(Viaje $viaje, array $pedidoIds): void
+    {
+        Pedido::query()
+            ->where('viaje_id', $viaje->id)
+            ->update(['viaje_id' => null]);
+
+        if ($pedidoIds !== []) {
+            Pedido::query()
+                ->whereIn('id', $pedidoIds)
+                ->update(['viaje_id' => $viaje->id]);
+        }
     }
 
     /**
