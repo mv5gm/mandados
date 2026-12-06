@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Pedido;
 use App\Models\User;
 use App\Models\Viaje;
+use App\Support\MetodosPagoEmpresa;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -98,6 +99,12 @@ class PedidoController extends Controller
                 ->with('conductor.user:id,name')
                 ->orderByDesc('id')
                 ->get(['id', 'code', 'conductor_id']),
+            'metodosPago' => collect(MetodosPagoEmpresa::all())
+                ->map(fn (array $metodo, string $tipo): array => [
+                    'value' => $tipo,
+                    'label' => $metodo['label'],
+                ])
+                ->values(),
             'filters' => [
                 'search' => $search,
                 'estado' => $estado,
@@ -215,16 +222,7 @@ class PedidoController extends Controller
             'tarifa_base_usd' => ['required', 'numeric', 'min:0'],
             'total_usd' => ['required', 'numeric', 'min:0'],
             'tasa_cambio' => ['nullable', 'numeric', 'min:0'],
-            'metodo_pago' => ['nullable', Rule::in([
-                Pedido::PAYMENT_CASH_USD,
-                Pedido::PAYMENT_CASH_VES,
-                Pedido::PAYMENT_TRANSFER_VES,
-                Pedido::PAYMENT_BINANCE,
-                Pedido::PAYMENT_BYBIT,
-                Pedido::PAYMENT_AIRTM,
-                Pedido::PAYMENT_ZINLI,
-                Pedido::PAYMENT_WALLY,
-            ])],
+            'metodo_pago' => ['nullable', Rule::in(array_keys(MetodosPagoEmpresa::todos()))],
             'estado_pago' => ['required', Rule::in([
                 Pedido::PAYMENT_PENDING,
                 Pedido::PAYMENT_SUBMITTED,

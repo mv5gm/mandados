@@ -6,16 +6,19 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable([
     'name',
+    'foto_perfil',
     'cedula',
     'phone',
     'birth_date',
@@ -28,6 +31,11 @@ class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, HasRoles, Notifiable;
+
+    /**
+     * @var array<int, string>
+     */
+    protected $appends = ['foto_perfil_url'];
 
     public const STATUS_ACTIVE = 'active';
 
@@ -90,6 +98,27 @@ class User extends Authenticatable
     public function tokensDispositivo(): HasMany
     {
         return $this->hasMany(TokenDispositivo::class);
+    }
+
+    /**
+     * URL pública de la foto de perfil almacenada.
+     * Soporta archivos en public/ (nuevo) y rutas antiguas del disco public (storage).
+     */
+    protected function fotoPerfilUrl(): Attribute
+    {
+        return Attribute::get(function (): ?string {
+            if ($this->foto_perfil === null) {
+                return null;
+            }
+
+            $path = ltrim($this->foto_perfil, '/');
+
+            if (is_file(public_path($path))) {
+                return asset($path);
+            }
+
+            return Storage::disk('public')->url($path);
+        });
     }
 
     public function isActive(): bool

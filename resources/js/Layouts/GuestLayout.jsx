@@ -7,7 +7,7 @@ export default function GuestLayout({ children }) {
                 <div className="login-logo mb-3">
                     <Link href="/" className="text-decoration-none">
                         <img
-                            src="/img/logo/logo-grande.jpeg"
+                            src="/img/logo/logo-grande.png"
                             alt="Mandados Paria"
                             className="login-logo-img"
                         />

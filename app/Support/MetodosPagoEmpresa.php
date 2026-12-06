@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Models\MetodoPago;
+
 /**
  * Catálogo de cuentas de pago de la empresa, no del conductor.
  */
@@ -17,16 +19,22 @@ final class MetodosPagoEmpresa
      */
     public static function all(): array
     {
-        /** @var array<string, array{
-         *     label: string,
-         *     moneda: string,
-         *     referencia_requerida: bool,
-         *     datos: array<int, array{label: string, value: string}>
-         * }> $metodos
-         */
-        $metodos = config('pagos_empresa.metodos', []);
+        return self::catalogo(soloActivos: true);
+    }
 
-        return $metodos;
+    /**
+     * Catálogo completo, incluyendo métodos inactivos.
+     *
+     * @return array<string, array{
+     *     label: string,
+     *     moneda: string,
+     *     referencia_requerida: bool,
+     *     datos: array<int, array{label: string, value: string}>
+     * }>
+     */
+    public static function todos(): array
+    {
+        return self::catalogo(soloActivos: false);
     }
 
     /**
@@ -66,5 +74,35 @@ final class MetodosPagoEmpresa
     public static function find(string $metodo): ?array
     {
         return self::all()[$metodo] ?? null;
+    }
+
+    /**
+     * @return array<string, array{
+     *     label: string,
+     *     moneda: string,
+     *     referencia_requerida: bool,
+     *     datos: array<int, array{label: string, value: string}>
+     * }>
+     */
+    private static function catalogo(bool $soloActivos): array
+    {
+        $query = MetodoPago::query()
+            ->empresa()
+            ->orderBy('id');
+
+        if ($soloActivos) {
+            $query->activo();
+        }
+
+        return $query->get()
+            ->mapWithKeys(fn (MetodoPago $metodo): array => [
+                $metodo->tipo => [
+                    'label' => $metodo->nombre,
+                    'moneda' => $metodo->moneda,
+                    'referencia_requerida' => $metodo->referencia_requerida,
+                    'datos' => $metodo->datosDePago(),
+                ],
+            ])
+            ->all();
     }
 }

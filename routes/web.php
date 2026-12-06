@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\MetodoPagoController;
 use App\Http\Controllers\PedidoController;
 use App\Http\Controllers\PerfilController;
 use App\Http\Controllers\RolController;
@@ -95,6 +96,19 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('tasas-cambio/{tasa}', [TasaCambioController::class, 'destroy'])
         ->middleware('role:admin')
         ->name('tasas-cambio.destroy');
+
+    Route::get('metodos-pago', [MetodoPagoController::class, 'index'])
+        ->middleware('role:admin')
+        ->name('metodos-pago.index');
+    Route::post('metodos-pago', [MetodoPagoController::class, 'store'])
+        ->middleware('role:admin')
+        ->name('metodos-pago.store');
+    Route::put('metodos-pago/{metodo}', [MetodoPagoController::class, 'update'])
+        ->middleware('role:admin')
+        ->name('metodos-pago.update');
+    Route::delete('metodos-pago/{metodo}', [MetodoPagoController::class, 'destroy'])
+        ->middleware('role:admin')
+        ->name('metodos-pago.destroy');
 });
 
 Route::middleware('auth')->group(function () {

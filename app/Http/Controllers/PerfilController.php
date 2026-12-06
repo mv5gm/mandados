@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\ActualizarFotoPerfil;
 use App\Http\Requests\ProfileUpdateRequest;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
@@ -13,6 +14,8 @@ use Inertia\Response;
 
 class PerfilController extends Controller
 {
+    public function __construct(private readonly ActualizarFotoPerfil $actualizarFotoPerfil) {}
+
     /**
      * Display the user's profile form.
      */
@@ -29,13 +32,21 @@ class PerfilController extends Controller
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
-        $request->user()->fill($request->validated());
+        $data = $request->safe()->except(['foto_perfil', 'eliminar_foto']);
+
+        $request->user()->fill($data);
 
         if ($request->user()->isDirty('email')) {
             $request->user()->email_verified_at = null;
         }
 
         $request->user()->save();
+
+        $this->actualizarFotoPerfil->handle(
+            $request->user(),
+            $request->file('foto_perfil'),
+            $request->boolean('eliminar_foto'),
+        );
 
         return Redirect::route('profile.edit');
     }
@@ -52,6 +63,8 @@ class PerfilController extends Controller
         $user = $request->user();
 
         Auth::logout();
+
+        $this->actualizarFotoPerfil->eliminar($user);
 
         $user->delete();
 

@@ -89,11 +89,12 @@ class Conductor extends Model
     }
 
     /**
-     * @return HasMany<MetodoPagoConductor, $this>
+     * @return HasMany<MetodoPago, $this>
      */
     public function metodosPago(): HasMany
     {
-        return $this->hasMany(MetodoPagoConductor::class, 'conductor_id');
+        return $this->hasMany(MetodoPago::class, 'conductor_id')
+            ->where('es_empresa', false);
     }
 
     /**

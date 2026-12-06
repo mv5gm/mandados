@@ -23,6 +23,7 @@ Route::prefix('auth')->group(function () {
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('logout', [AuthController::class, 'logout']);
         Route::get('me', [AuthController::class, 'me']);
+        Route::post('profile', [AuthController::class, 'updateProfile']);
     });
 });
 
@@ -53,6 +54,12 @@ Route::middleware(['auth:sanctum', 'module_access'])->group(function () {
         ->name('api.viajes.entrega.options');
     Route::post('viajes/{viaje}/pedidos/{pedido}/entrega', [EntregaController::class, 'store'])
         ->name('api.viajes.entrega.store');
+    Route::get('viajes/{viaje}/pedidos-disponibles', [ViajeController::class, 'availablePedidos'])
+        ->name('api.viajes.pedidos-disponibles');
+    Route::post('viajes/{viaje}/pedidos', [ViajeController::class, 'addPedidos'])
+        ->name('api.viajes.pedidos.add');
+    Route::patch('viajes/{viaje}/estado', [ViajeController::class, 'updateEstado'])
+        ->name('api.viajes.estado');
     Route::apiResource('viajes', ViajeController::class)
         ->only([
             'index',

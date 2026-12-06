@@ -179,7 +179,7 @@ class TasaCambioManagementTest extends TestCase
         $this->assertDatabaseHas('tasas_cambio', [
             'id' => $tasa->id,
             'moneda' => 'EUR',
-            'tasa' => 45.1234,
+            'tasa' => 45.12,
             'activo' => false,
         ]);
     }

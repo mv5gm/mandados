@@ -6,10 +6,12 @@ import InputLabel from '@/Components/InputLabel';
 import Modal from '@/Components/Modal';
 import Pagination from '@/Components/Pagination';
 import PrimaryButton from '@/Components/PrimaryButton';
+import ProfilePhotoPicker from '@/Components/ProfilePhotoPicker';
 import SecondaryButton from '@/Components/SecondaryButton';
 import TextInput from '@/Components/TextInput';
+import UserAvatar from '@/Components/UserAvatar';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 export default function Index({ users, roles, filters }) {
     const { auth } = usePage().props;
@@ -18,29 +20,56 @@ export default function Index({ users, roles, filters }) {
     const [search, setSearch] = useState(filters.search ?? '');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingUser, setEditingUser] = useState(null);
+    const [photoPreview, setPhotoPreview] = useState(null);
+    const [photoObjectUrl, setPhotoObjectUrl] = useState(null);
 
     const form = useForm({
         name: '',
         email: '',
         password: '',
         password_confirmation: '',
+        foto_perfil: null,
+        eliminar_foto: false,
         roles: [],
     });
 
+    useEffect(
+        () => () => {
+            if (photoObjectUrl) {
+                URL.revokeObjectURL(photoObjectUrl);
+            }
+        },
+        [photoObjectUrl],
+    );
+
     const openCreateModal = () => {
         setEditingUser(null);
-        form.reset();
+        setPhotoPreview(null);
+        setPhotoObjectUrl(null);
+        form.setData({
+            name: '',
+            email: '',
+            password: '',
+            password_confirmation: '',
+            foto_perfil: null,
+            eliminar_foto: false,
+            roles: [],
+        });
         form.clearErrors();
         setIsModalOpen(true);
     };
 
     const openEditModal = (user) => {
         setEditingUser(user);
+        setPhotoPreview(user.foto_perfil_url ?? null);
+        setPhotoObjectUrl(null);
         form.setData({
             name: user.name,
             email: user.email,
             password: '',
             password_confirmation: '',
+            foto_perfil: null,
+            eliminar_foto: false,
             roles: user.roles.map((role) => role.name),
         });
         form.clearErrors();
@@ -49,8 +78,34 @@ export default function Index({ users, roles, filters }) {
 
     const closeModal = () => {
         setIsModalOpen(false);
+        setPhotoPreview(null);
+        setPhotoObjectUrl(null);
         form.reset();
         form.clearErrors();
+    };
+
+    const selectPhoto = (file) => {
+        form.setData('foto_perfil', file);
+        form.setData('eliminar_foto', false);
+
+        if (!file) {
+            setPhotoPreview(null);
+            setPhotoObjectUrl(null);
+
+            return;
+        }
+
+        const objectUrl = URL.createObjectURL(file);
+
+        setPhotoPreview(objectUrl);
+        setPhotoObjectUrl(objectUrl);
+    };
+
+    const removePhoto = () => {
+        form.setData('foto_perfil', null);
+        form.setData('eliminar_foto', true);
+        setPhotoPreview(null);
+        setPhotoObjectUrl(null);
     };
 
     const submitSearch = (event) => {
@@ -198,11 +253,11 @@ export default function Index({ users, roles, filters }) {
                                     <tr key={user.id}>
                                         <td className="ps-3">
                                             <div className="d-flex align-items-center gap-2">
-                                                <span className="avatar-circle avatar-circle-lg bg-primary-subtle text-primary-emphasis">
-                                                    {user.name
-                                                        .charAt(0)
-                                                        .toUpperCase()}
-                                                </span>
+                                                <UserAvatar
+                                                    user={user}
+                                                    large
+                                                    className="bg-primary-subtle text-primary-emphasis"
+                                                />
                                                 <div>
                                                     <div className="fw-semibold">
                                                         {user.name}
@@ -314,6 +369,15 @@ export default function Index({ users, roles, filters }) {
                         </p>
 
                         <div className="row g-3">
+                            <div className="col-12">
+                                <ProfilePhotoPicker
+                                    preview={photoPreview}
+                                    onChange={selectPhoto}
+                                    onRemove={removePhoto}
+                                    error={form.errors.foto_perfil}
+                                />
+                            </div>
+
                             <div className="col-12">
                                 <InputLabel htmlFor="name" value="Nombre" />
                                 <TextInput

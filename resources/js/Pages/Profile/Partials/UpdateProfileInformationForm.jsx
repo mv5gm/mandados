@@ -1,8 +1,10 @@
 import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
 import PrimaryButton from '@/Components/PrimaryButton';
+import ProfilePhotoPicker from '@/Components/ProfilePhotoPicker';
 import TextInput from '@/Components/TextInput';
 import { Link, useForm, usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
 
 export default function UpdateProfileInformation({
     mustVerifyEmail,
@@ -11,16 +13,63 @@ export default function UpdateProfileInformation({
 }) {
     const user = usePage().props.auth.user;
 
+    const [photoPreview, setPhotoPreview] = useState(
+        user.foto_perfil_url ?? null,
+    );
+    const [photoObjectUrl, setPhotoObjectUrl] = useState(null);
+
     const { data, setData, patch, errors, processing, recentlySuccessful } =
         useForm({
             name: user.name,
             email: user.email,
+            foto_perfil: null,
+            eliminar_foto: false,
         });
+
+    useEffect(
+        () => () => {
+            if (photoObjectUrl) {
+                URL.revokeObjectURL(photoObjectUrl);
+            }
+        },
+        [photoObjectUrl],
+    );
+
+    const selectPhoto = (file) => {
+        setData('foto_perfil', file);
+        setData('eliminar_foto', false);
+
+        if (!file) {
+            setPhotoPreview(user.foto_perfil_url ?? null);
+            setPhotoObjectUrl(null);
+
+            return;
+        }
+
+        const objectUrl = URL.createObjectURL(file);
+
+        setPhotoPreview(objectUrl);
+        setPhotoObjectUrl(objectUrl);
+    };
+
+    const removePhoto = () => {
+        setData('foto_perfil', null);
+        setData('eliminar_foto', true);
+        setPhotoPreview(null);
+        setPhotoObjectUrl(null);
+    };
 
     const submit = (e) => {
         e.preventDefault();
 
-        patch(route('profile.update'));
+        patch(route('profile.update'), {
+            preserveScroll: true,
+            forceFormData: true,
+            onSuccess: () => {
+                setData('eliminar_foto', false);
+                setData('foto_perfil', null);
+            },
+        });
     };
 
     return (
@@ -31,6 +80,21 @@ export default function UpdateProfileInformation({
             </p>
 
             <form onSubmit={submit}>
+                <div className="mb-3">
+                    <ProfilePhotoPicker
+                        preview={photoPreview}
+                        onChange={selectPhoto}
+                        onRemove={removePhoto}
+                        error={errors.foto_perfil}
+                    />
+
+                    {data.eliminar_foto && (
+                        <div className="form-text text-danger">
+                            La foto se eliminará al guardar los cambios.
+                        </div>
+                    )}
+                </div>
+
                 <div className="mb-3">
                     <InputLabel htmlFor="name" value="Nombre" />
 

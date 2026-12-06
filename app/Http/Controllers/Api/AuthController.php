@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\ActualizarFotoPerfil;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 
@@ -103,6 +105,59 @@ class AuthController extends Controller
         ]);
     }
 
+    /**
+     * Update the authenticated user's profile and optional profile photo.
+     */
+    public function updateProfile(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'cedula' => ['nullable', 'string', 'max:20', Rule::unique('users', 'cedula')->ignore($user->id)],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'password' => ['nullable', 'string', 'min:8', 'confirmed'],
+            // Validamos solo que sea imagen; el tamaño se sanea (redimensiona/comprime) al guardar.
+            'foto_perfil' => ['nullable', 'file', 'image'],
+            'remove_foto_perfil' => ['nullable', 'boolean'],
+        ], [
+            'name.required' => 'El nombre es obligatorio.',
+            'email.required' => 'El correo es obligatorio.',
+            'email.email' => 'Ingresa un correo válido.',
+            'email.unique' => 'Ya existe una cuenta con este correo.',
+            'cedula.unique' => 'Ya existe una cuenta con esta cédula.',
+            'password.min' => 'La contraseña debe tener al menos 8 caracteres.',
+            'password.confirmed' => 'Las contraseñas no coinciden.',
+            'foto_perfil.image' => 'La foto de perfil debe ser una imagen válida.',
+            'foto_perfil.file' => 'La foto de perfil debe ser un archivo válido.',
+        ]);
+
+        $user->name = $data['name'];
+        $user->email = $data['email'];
+        $cedula = $data['cedula'] ?? null;
+        $phone = $data['phone'] ?? null;
+        $user->cedula = $cedula === '' ? null : $cedula;
+        $user->phone = $phone === '' ? null : $phone;
+
+        if (! empty($data['password'])) {
+            $user->password = $data['password'];
+        }
+
+        $user->save();
+
+        app(ActualizarFotoPerfil::class)->handle(
+            $user,
+            $request->file('foto_perfil'),
+            $request->boolean('remove_foto_perfil'),
+        );
+
+        return response()->json([
+            'message' => 'Perfil actualizado correctamente.',
+            'user' => $this->userPayload($user->fresh()),
+        ]);
+    }
+
     private function tokenResponse(User $user, Request $request, int $status = 200): JsonResponse
     {
         $device = $request->input('device_name', 'mandados-mobile');
@@ -121,14 +176,31 @@ class AuthController extends Controller
      */
     private function userPayload(User $user): array
     {
+        $user->loadMissing(['direcciones' => fn ($query) => $query
+            ->orderByDesc('predeterminada')
+            ->orderByDesc('id')]);
+
+        $direccion = $user->direcciones->first();
+
         return [
             'id' => $user->id,
             'name' => $user->name,
+            'foto_perfil_url' => $user->foto_perfil_url,
             'email' => $user->email,
             'cedula' => $user->cedula,
             'phone' => $user->phone,
             'status' => $user->status,
             'roles' => $user->getRoleNames(),
+            'direccion' => $direccion ? [
+                'id' => $direccion->id,
+                'tipo' => $direccion->tipo,
+                'sector' => $direccion->sector,
+                'calle' => $direccion->calle,
+                'referencia' => $direccion->referencia,
+                'lat' => $direccion->lat,
+                'lon' => $direccion->lon,
+                'predeterminada' => (bool) $direccion->predeterminada,
+            ] : null,
             'created_at' => $user->created_at,
         ];
     }

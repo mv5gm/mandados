@@ -26,6 +26,9 @@ class ProfileUpdateRequest extends FormRequest
                 'max:255',
                 Rule::unique(User::class)->ignore($this->user()->id),
             ],
+            // Validamos solo que sea imagen; el tamaño se sanea (redimensiona/comprime) al guardar.
+            'foto_perfil' => ['nullable', 'file', 'image'],
+            'eliminar_foto' => ['sometimes', 'boolean'],
         ];
     }
 }

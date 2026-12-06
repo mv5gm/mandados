@@ -2,6 +2,10 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
 import Modal from '@/Components/Modal';
+import NumericInput, {
+    formatDecimal,
+    normalizeDecimal,
+} from '@/Components/NumericInput';
 import Pagination from '@/Components/Pagination';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
@@ -55,17 +59,6 @@ const INSURANCES = {
     ampliado: 'Ampliado',
 };
 
-const PAYMENT_METHODS = {
-    efectivo_usd: 'Efectivo USD',
-    efectivo_ves: 'Efectivo Bs',
-    transferencia_ves: 'Transferencia Bs',
-    binance: 'Binance',
-    bybit: 'Bybit',
-    airtm: 'Airtm',
-    zinli: 'Zinli',
-    wally: 'Wally',
-};
-
 const PAYMENT_STATUSES = {
     pendiente: 'Pendiente',
     enviado: 'Enviado',
@@ -100,10 +93,10 @@ const emptyForm = {
     referencia_entrega: '',
     fecha_recogida_agendada: '',
     pin_entrega: '',
-    tarifa_base_usd: '3.50',
-    total_usd: '3.50',
+    tarifa_base_usd: '3,50',
+    total_usd: '3,50',
     tasa_cambio: '',
-    metodo_pago: 'efectivo_usd',
+    metodo_pago: '',
     estado_pago: 'pendiente',
     notas: '',
 };
@@ -114,6 +107,7 @@ export default function Index({
     clients,
     viajes,
     filters,
+    metodosPago = [],
 }) {
     const { auth } = usePage().props;
     const can = (permission) => auth.permissions.includes(permission);
@@ -126,11 +120,33 @@ export default function Index({
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingOrder, setEditingOrder] = useState(null);
 
-    const form = useForm({ ...emptyForm });
+    const defaultMetodoPago = metodosPago[0]?.value ?? '';
+
+    const opcionesMetodoPago = [...metodosPago];
+
+    if (
+        editingOrder?.metodo_pago &&
+        !opcionesMetodoPago.some(
+            (metodo) => metodo.value === editingOrder.metodo_pago,
+        )
+    ) {
+        opcionesMetodoPago.push({
+            value: editingOrder.metodo_pago,
+            label: `${editingOrder.metodo_pago} (inactivo)`,
+        });
+    }
+
+    const form = useForm({
+        ...emptyForm,
+        metodo_pago: defaultMetodoPago,
+    });
 
     const openCreateModal = () => {
         setEditingOrder(null);
-        form.setData({ ...emptyForm });
+        form.setData({
+            ...emptyForm,
+            metodo_pago: defaultMetodoPago,
+        });
         form.clearErrors();
         setIsModalOpen(true);
     };
@@ -148,16 +164,16 @@ export default function Index({
             rango_peso: order.rango_peso ?? 'menos_2',
             tipo_paquete: order.tipo_paquete ?? 'sobre',
             tipo_seguro: order.tipo_seguro ?? 'básico',
-            valor_declarado_usd: order.valor_declarado_usd ?? '',
-            tarifa_seguro_usd: order.tarifa_seguro_usd ?? '',
+            valor_declarado_usd: formatDecimal(order.valor_declarado_usd),
+            tarifa_seguro_usd: formatDecimal(order.tarifa_seguro_usd),
             sector_entrega: order.sector_entrega ?? '',
             calle_entrega: order.calle_entrega ?? '',
             referencia_entrega: order.referencia_entrega ?? '',
             fecha_recogida_agendada: order.fecha_recogida_agendada ?? '',
             pin_entrega: order.pin_entrega ?? '',
-            tarifa_base_usd: order.tarifa_base_usd ?? '',
-            total_usd: order.total_usd ?? '',
-            tasa_cambio: order.tasa_cambio ?? '',
+            tarifa_base_usd: formatDecimal(order.tarifa_base_usd),
+            total_usd: formatDecimal(order.total_usd),
+            tasa_cambio: formatDecimal(order.tasa_cambio),
             metodo_pago: order.metodo_pago ?? '',
             estado_pago: order.estado_pago ?? 'pendiente',
             notas: order.notas ?? '',
@@ -195,6 +211,15 @@ export default function Index({
 
     const submit = (event) => {
         event.preventDefault();
+
+        form.transform((data) => ({
+            ...data,
+            valor_declarado_usd: normalizeDecimal(data.valor_declarado_usd),
+            tarifa_seguro_usd: normalizeDecimal(data.tarifa_seguro_usd),
+            tarifa_base_usd: normalizeDecimal(data.tarifa_base_usd),
+            total_usd: normalizeDecimal(data.total_usd),
+            tasa_cambio: normalizeDecimal(data.tasa_cambio),
+        }));
 
         const options = {
             preserveScroll: true,
@@ -844,11 +869,8 @@ export default function Index({
                                     htmlFor="valor_declarado_usd"
                                     value="Valor declarado (USD)"
                                 />
-                                <TextInput
+                                <NumericInput
                                     id="valor_declarado_usd"
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
                                     value={form.data.valor_declarado_usd}
                                     onChange={(event) =>
                                         form.setData(
@@ -857,6 +879,7 @@ export default function Index({
                                         )
                                     }
                                     className="mt-1"
+                                    placeholder="0,00"
                                 />
                                 <InputError
                                     message={form.errors.valor_declarado_usd}
@@ -868,11 +891,8 @@ export default function Index({
                                     htmlFor="tarifa_seguro_usd"
                                     value="Tarifa de seguro (USD)"
                                 />
-                                <TextInput
+                                <NumericInput
                                     id="tarifa_seguro_usd"
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
                                     value={form.data.tarifa_seguro_usd}
                                     onChange={(event) =>
                                         form.setData(
@@ -881,6 +901,7 @@ export default function Index({
                                         )
                                     }
                                     className="mt-1"
+                                    placeholder="0,00"
                                 />
                                 <InputError
                                     message={form.errors.tarifa_seguro_usd}
@@ -1012,11 +1033,8 @@ export default function Index({
                                     htmlFor="tarifa_base_usd"
                                     value="Tarifa base (USD)"
                                 />
-                                <TextInput
+                                <NumericInput
                                     id="tarifa_base_usd"
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
                                     value={form.data.tarifa_base_usd}
                                     onChange={(event) =>
                                         form.setData(
@@ -1025,6 +1043,7 @@ export default function Index({
                                         )
                                     }
                                     className="mt-1"
+                                    placeholder="0,00"
                                 />
                                 <InputError
                                     message={form.errors.tarifa_base_usd}
@@ -1036,11 +1055,8 @@ export default function Index({
                                     htmlFor="total_usd"
                                     value="Total (USD)"
                                 />
-                                <TextInput
+                                <NumericInput
                                     id="total_usd"
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
                                     value={form.data.total_usd}
                                     onChange={(event) =>
                                         form.setData(
@@ -1049,6 +1065,7 @@ export default function Index({
                                         )
                                     }
                                     className="mt-1"
+                                    placeholder="0,00"
                                 />
                                 <InputError message={form.errors.total_usd} />
                             </div>
@@ -1058,11 +1075,8 @@ export default function Index({
                                     htmlFor="tasa_cambio"
                                     value="Tasa de cambio (Bs/USD)"
                                 />
-                                <TextInput
+                                <NumericInput
                                     id="tasa_cambio"
-                                    type="number"
-                                    step="0.0001"
-                                    min="0"
                                     value={form.data.tasa_cambio}
                                     onChange={(event) =>
                                         form.setData(
@@ -1071,6 +1085,7 @@ export default function Index({
                                         )
                                     }
                                     className="mt-1"
+                                    placeholder="0,00"
                                 />
                                 <InputError
                                     message={form.errors.tasa_cambio}
@@ -1094,13 +1109,14 @@ export default function Index({
                                     }
                                 >
                                     <option value="">Sin definir</option>
-                                    {Object.entries(PAYMENT_METHODS).map(
-                                        ([value, label]) => (
-                                            <option key={value} value={value}>
-                                                {label}
-                                            </option>
-                                        ),
-                                    )}
+                                    {opcionesMetodoPago.map((metodo) => (
+                                        <option
+                                            key={metodo.value}
+                                            value={metodo.value}
+                                        >
+                                            {metodo.label}
+                                        </option>
+                                    ))}
                                 </select>
                                 <InputError message={form.errors.metodo_pago} />
                             </div>

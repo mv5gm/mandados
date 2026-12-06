@@ -2,6 +2,10 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
 import Modal from '@/Components/Modal';
+import NumericInput, {
+    formatDecimal,
+    normalizeDecimal,
+} from '@/Components/NumericInput';
 import Pagination from '@/Components/Pagination';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
@@ -41,7 +45,7 @@ export default function Index({ tasas, stats, filters }) {
         setEditingTasa(tasa);
         form.setData({
             moneda: tasa.moneda ?? 'USD',
-            tasa: tasa.tasa ?? '',
+            tasa: formatDecimal(tasa.tasa),
             origen: tasa.origen ?? 'bcv',
             fecha_efectiva: tasa.fecha_efectiva ?? '',
             activo: Boolean(tasa.activo),
@@ -69,6 +73,11 @@ export default function Index({ tasas, stats, filters }) {
     const submit = (event) => {
         event.preventDefault();
 
+        form.transform((data) => ({
+            ...data,
+            tasa: normalizeDecimal(data.tasa),
+        }));
+
         const options = {
             preserveScroll: true,
             onSuccess: () => closeModal(),
@@ -95,8 +104,8 @@ export default function Index({ tasas, stats, filters }) {
 
     const formatTasa = (value) =>
         Number(value).toLocaleString('es-VE', {
-            minimumFractionDigits: 4,
-            maximumFractionDigits: 4,
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
         });
 
     const formatFecha = (value) =>
@@ -340,17 +349,14 @@ export default function Index({ tasas, stats, filters }) {
 
                             <div className="col-12 col-md-6">
                                 <InputLabel htmlFor="tasa" value="Tasa" />
-                                <TextInput
+                                <NumericInput
                                     id="tasa"
-                                    type="number"
-                                    step="0.0001"
-                                    min="0.0001"
                                     value={form.data.tasa}
                                     onChange={(event) =>
                                         form.setData('tasa', event.target.value)
                                     }
                                     className="mt-1"
-                                    placeholder="41.0000"
+                                    placeholder="41,00"
                                 />
                                 <InputError message={form.errors.tasa} />
                             </div>

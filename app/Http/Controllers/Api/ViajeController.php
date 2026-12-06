@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Conductor;
+use App\Models\HistorialEstadoPedido;
 use App\Models\Pago;
 use App\Models\Pedido;
 use App\Models\Viaje;
@@ -192,6 +193,208 @@ class ViajeController extends Controller
     }
 
     /**
+     * Cambia el estado del viaje (completar/cancelar) con reglas por rol.
+     */
+    public function updateEstado(Request $request, Viaje $viaje): JsonResponse
+    {
+        $validated = $request->validate([
+            'estado' => ['required', Rule::in([Viaje::ESTADO_COMPLETADO, Viaje::ESTADO_CANCELADO])],
+        ], [
+            'estado.required' => 'Selecciona el estado del viaje.',
+            'estado.in' => 'El estado seleccionado no es válido.',
+        ]);
+
+        $estado = $validated['estado'];
+        $user = $request->user();
+
+        if ($estado === Viaje::ESTADO_CANCELADO) {
+            if (! Roles::isColector($user)) {
+                $conductorId = Roles::conductorId($user);
+                abort_unless(
+                    Roles::isConductor($user)
+                        && $conductorId !== null
+                        && (int) $viaje->conductor_id === $conductorId,
+                    403,
+                    'Solo el conductor asignado o un colector puede cancelar este viaje.',
+                );
+            }
+
+            if ($viaje->estado === Viaje::ESTADO_CANCELADO) {
+                throw ValidationException::withMessages([
+                    'estado' => 'El viaje ya está cancelado.',
+                ]);
+            }
+
+            $tieneEntregados = $viaje->pedidos()
+                ->where('estado', Pedido::STATUS_DELIVERED)
+                ->exists();
+
+            if ($tieneEntregados) {
+                throw ValidationException::withMessages([
+                    'estado' => 'No se puede cancelar un viaje que tiene pedidos entregados.',
+                ]);
+            }
+        }
+
+        if ($estado === Viaje::ESTADO_COMPLETADO) {
+            abort_unless(
+                Roles::isColector($user),
+                403,
+                'Solo un colector puede marcar el viaje como completado.',
+            );
+
+            if ($viaje->estado === Viaje::ESTADO_COMPLETADO) {
+                throw ValidationException::withMessages([
+                    'estado' => 'El viaje ya está completado.',
+                ]);
+            }
+
+            $total = $viaje->pedidos()->count();
+            $entregados = $viaje->pedidos()
+                ->where('estado', Pedido::STATUS_DELIVERED)
+                ->count();
+
+            if ($total === 0 || $entregados !== $total) {
+                throw ValidationException::withMessages([
+                    'estado' => 'No se puede completar el viaje hasta que todos sus pedidos estén entregados.',
+                ]);
+            }
+        }
+
+        $viaje->estado = $estado;
+        $this->stampStatus($viaje);
+        $viaje->save();
+
+        $message = $estado === Viaje::ESTADO_COMPLETADO
+            ? 'Viaje marcado como completado.'
+            : 'Viaje cancelado correctamente.';
+
+        return response()->json([
+            'message' => $message,
+            'viaje' => $this->payloadFor($request, $viaje),
+        ]);
+    }
+
+    /**
+     * Pedidos disponibles para agregar al viaje (todos los creados, con contexto).
+     */
+    public function availablePedidos(Request $request, Viaje $viaje): JsonResponse
+    {
+        $this->ensureAssigned($request, $viaje);
+
+        $pedidos = Pedido::query()
+            ->with(['cliente:id,name,email', 'viaje:id,code'])
+            ->latest('id')
+            ->get()
+            ->map(fn (Pedido $pedido): array => [
+                'id' => $pedido->id,
+                'code' => $pedido->code,
+                'cliente_nombre' => $pedido->cliente?->name,
+                'cliente_email' => $pedido->cliente?->email,
+                'viaje_id' => $pedido->viaje_id,
+                'viaje_code' => $pedido->viaje?->code,
+                'estado' => $pedido->estado,
+                'estado_pago' => $pedido->estado_pago,
+                'tracking_mrw' => $pedido->tracking_mrw,
+                'remitente' => $pedido->remitente,
+                'descripcion' => $pedido->descripcion,
+                'tipo_servicio' => $pedido->tipo_servicio === Pedido::SERVICE_TYPE_STANDARD
+                    ? 'estandar'
+                    : $pedido->tipo_servicio,
+                'rango_peso' => $pedido->rango_peso,
+                'tipo_paquete' => $pedido->tipo_paquete,
+                'sector_entrega' => $pedido->sector_entrega,
+                'calle_entrega' => $pedido->calle_entrega,
+                'referencia_entrega' => $pedido->referencia_entrega,
+                'total_usd' => $pedido->total_usd,
+                'en_este_viaje' => (int) $pedido->viaje_id === $viaje->id,
+                'disponible' => $pedido->viaje_id === null
+                    && $pedido->estado !== Pedido::STATUS_CANCELLED
+                    && $pedido->estado !== Pedido::STATUS_DELIVERED,
+            ]);
+
+        return response()->json(['pedidos' => $pedidos]);
+    }
+
+    /**
+     * Agrega pedidos existentes al viaje y los marca como recogidos.
+     */
+    public function addPedidos(Request $request, Viaje $viaje): JsonResponse
+    {
+        $this->ensureCanAddPedidos($request, $viaje);
+
+        $validated = $request->validate([
+            'pedidos' => ['required', 'array', 'min:1'],
+            'pedidos.*' => ['integer', 'distinct', 'exists:pedidos,id'],
+        ], [
+            'pedidos.required' => 'Selecciona al menos un pedido.',
+            'pedidos.min' => 'Selecciona al menos un pedido.',
+            'pedidos.*.exists' => 'Uno de los pedidos seleccionados no existe.',
+            'pedidos.*.distinct' => 'No repitas pedidos.',
+        ]);
+
+        $pedidoIds = array_values(array_unique(array_map('intval', $validated['pedidos'])));
+
+        $this->ensureVehicleCapacityForAdd($viaje, $pedidoIds);
+
+        DB::transaction(function () use ($viaje, $pedidoIds, $request): void {
+            $pedidos = Pedido::query()
+                ->whereIn('id', $pedidoIds)
+                ->lockForUpdate()
+                ->get();
+
+            if ($pedidos->count() !== count($pedidoIds)) {
+                throw ValidationException::withMessages([
+                    'pedidos' => 'Uno de los pedidos seleccionados no existe.',
+                ]);
+            }
+
+            foreach ($pedidos as $pedido) {
+                if ((int) $pedido->viaje_id === $viaje->id) {
+                    continue;
+                }
+
+                if ($pedido->viaje_id !== null) {
+                    throw ValidationException::withMessages([
+                        'pedidos' => "El pedido {$pedido->code} ya está asignado a otro viaje.",
+                    ]);
+                }
+
+                if ($pedido->estado === Pedido::STATUS_CANCELLED) {
+                    throw ValidationException::withMessages([
+                        'pedidos' => "El pedido {$pedido->code} está cancelado y no se puede agregar.",
+                    ]);
+                }
+
+                if ($pedido->estado === Pedido::STATUS_DELIVERED) {
+                    throw ValidationException::withMessages([
+                        'pedidos' => "El pedido {$pedido->code} ya fue entregado.",
+                    ]);
+                }
+
+                $pedido->viaje_id = $viaje->id;
+                $pedido->estado = Pedido::STATUS_PICKED_UP;
+                $pedido->recogido_el = $pedido->recogido_el ?? now();
+                $pedido->save();
+
+                HistorialEstadoPedido::query()->create([
+                    'pedido_id' => $pedido->id,
+                    'estado' => Pedido::STATUS_PICKED_UP,
+                    'notes' => "Pedido agregado al viaje {$viaje->code} por el conductor.",
+                    'cambiado_por' => $request->user()->id,
+                ]);
+            }
+        });
+
+        $viaje->refresh();
+
+        return response()->json([
+            'message' => 'Pedidos agregados al viaje correctamente.',
+            'viaje' => $this->payloadFor($request, $viaje),
+        ]);
+    }
+
+    /**
      * Conductors have read-only access to their assigned trips.
      */
     private function ensureCanMutate(Request $request): void
@@ -201,6 +404,32 @@ class ViajeController extends Controller
             403,
             'Tu rol solo puede consultar los viajes asignados.',
         );
+    }
+
+    /**
+     * Colector puede agregar pedidos a cualquier viaje; conductor solo al suyo y si está abierto.
+     */
+    private function ensureCanAddPedidos(Request $request, Viaje $viaje): void
+    {
+        if (Roles::isColector($request->user())) {
+            return;
+        }
+
+        $conductorId = Roles::conductorId($request->user());
+
+        abort_unless(
+            Roles::isConductor($request->user())
+                && $conductorId !== null
+                && (int) $viaje->conductor_id === $conductorId,
+            403,
+            'Solo el conductor asignado puede agregar pedidos a este viaje.',
+        );
+
+        if ($viaje->estado !== Viaje::ESTADO_ABIERTO) {
+            throw ValidationException::withMessages([
+                'viaje' => 'El viaje debe estar abierto para agregar pedidos.',
+            ]);
+        }
     }
 
     /**
@@ -288,6 +517,35 @@ class ViajeController extends Controller
         $pedidos = $request->input('pedidos', []);
 
         return array_values(array_unique(array_map('intval', (array) $pedidos)));
+    }
+
+    /**
+     * Valida capacidad al agregar pedidos a un viaje existente (incluye los ya asignados).
+     *
+     * @param  array<int, int>  $pedidoIds
+     */
+    private function ensureVehicleCapacityForAdd(Viaje $viaje, array $pedidoIds): void
+    {
+        $nuevos = array_values(array_diff($pedidoIds, $viaje->pedidos()->pluck('id')->map(fn ($id) => (int) $id)->all()));
+        if ($nuevos === []) {
+            return;
+        }
+
+        $conductor = $viaje->conductor ?? Conductor::query()->findOrFail($viaje->conductor_id);
+        $pesoActual = (int) $viaje->pedidos()->get(['rango_peso'])->sum(fn (Pedido $pedido): int => $pedido->pesoEstimadoKg());
+        $pesoNuevo = (int) Pedido::query()->whereIn('id', $nuevos)->get(['rango_peso'])->sum(fn (Pedido $pedido): int => $pedido->pesoEstimadoKg());
+        $capacidad = (int) $conductor->peso_maximo_kg;
+        $total = $pesoActual + $pesoNuevo;
+
+        if ($total > $capacidad) {
+            throw ValidationException::withMessages([
+                'pedidos' => sprintf(
+                    'El peso total del viaje sería de %d kg y supera la capacidad máxima del vehículo (%d kg).',
+                    $total,
+                    $capacidad,
+                ),
+            ]);
+        }
     }
 
     /**
@@ -398,6 +656,13 @@ class ViajeController extends Controller
             && $conductorId === (int) $viaje->conductor_id
             && $viaje->estado === Viaje::ESTADO_ABIERTO;
 
+        $pedidos = $viaje->pedidos;
+        $totalUsd = $viaje->pedidos_sum_total_usd;
+
+        if ($totalUsd === null) {
+            $totalUsd = round((float) $pedidos->sum(fn (Pedido $pedido): float => (float) $pedido->total_usd), 2);
+        }
+
         return [
             'id' => $viaje->id,
             'code' => $viaje->code,
@@ -414,9 +679,9 @@ class ViajeController extends Controller
             'asignado_el' => $viaje->asignado_el?->toIso8601String(),
             'completado_el' => $viaje->completado_el?->toIso8601String(),
             'puede_registrar_entrega' => $puedeRegistrarEntrega,
-            'pedidos_count' => $viaje->pedidos_count,
-            'total_usd' => $viaje->pedidos_sum_total_usd,
-            'pedidos' => $viaje->pedidos->map(function (Pedido $pedido) use ($puedeRegistrarEntrega): array {
+            'pedidos_count' => $viaje->pedidos_count ?? $pedidos->count(),
+            'total_usd' => $totalUsd,
+            'pedidos' => $pedidos->map(function (Pedido $pedido) use ($puedeRegistrarEntrega): array {
                 $pagos = $pedido->pagos->filter(
                     fn (Pago $pago): bool => ! in_array($pago->estado, [
                         Pago::ESTADO_RECHAZADO,

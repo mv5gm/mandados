@@ -69,6 +69,7 @@ class TasaCambioController extends Controller
     {
         $validated = $this->validateRequest($request);
         $validated['moneda'] = Str::upper($validated['moneda']);
+        $validated['tasa'] = round((float) $validated['tasa'], 2);
         $validated['creado_por'] = $request->user()->id;
 
         TasaCambio::query()->create($validated);
@@ -85,6 +86,7 @@ class TasaCambioController extends Controller
     {
         $validated = $this->validateRequest($request);
         $validated['moneda'] = Str::upper($validated['moneda']);
+        $validated['tasa'] = round((float) $validated['tasa'], 2);
 
         $tasa->update($validated);
 
@@ -114,7 +116,7 @@ class TasaCambioController extends Controller
     {
         return $request->validate([
             'moneda' => ['required', 'string', 'size:3'],
-            'tasa' => ['required', 'numeric', 'min:0.0001'],
+            'tasa' => ['required', 'numeric', 'min:0.01'],
             'origen' => ['required', Rule::in([
                 TasaCambio::ORIGEN_BCV,
                 TasaCambio::ORIGEN_MANUAL,

@@ -1,3 +1,4 @@
+import UserAvatar from '@/Components/UserAvatar';
 import { initialize as initializeAdminLte } from '../../../vendor/almasaeed2010/adminlte/dist/js/adminlte.esm.js';
 import { Link, usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
@@ -45,9 +46,7 @@ export default function AuthenticatedLayout({ header, children }) {
                                 data-bs-toggle="dropdown"
                                 aria-expanded="false"
                             >
-                                <span className="avatar-circle bg-primary text-white">
-                                    {user.name.charAt(0).toUpperCase()}
-                                </span>
+                                <UserAvatar user={user} />
                                 <span className="d-none d-lg-inline fw-medium">
                                     {user.name}
                                 </span>
@@ -182,7 +181,8 @@ export default function AuthenticatedLayout({ header, children }) {
                                 <li
                                     className={`nav-item ${
                                         isActive('roles.*') ||
-                                        isActive('tasas-cambio.*')
+                                        isActive('tasas-cambio.*') ||
+                                        isActive('metodos-pago.*')
                                             ? 'menu-open'
                                             : ''
                                     }`}
@@ -191,7 +191,8 @@ export default function AuthenticatedLayout({ header, children }) {
                                         href="#"
                                         className={`nav-link ${
                                             isActive('roles.*') ||
-                                            isActive('tasas-cambio.*')
+                                            isActive('tasas-cambio.*') ||
+                                            isActive('metodos-pago.*')
                                                 ? 'active'
                                                 : ''
                                         }`}
@@ -232,6 +233,25 @@ export default function AuthenticatedLayout({ header, children }) {
                                                 >
                                                     <i className="nav-icon bi bi-currency-exchange"></i>
                                                     <p>Tasas de cambio</p>
+                                                </Link>
+                                            </li>
+                                        )}
+                                        {isAdmin() && (
+                                            <li className="nav-item">
+                                                <Link
+                                                    href={route(
+                                                        'metodos-pago.index',
+                                                    )}
+                                                    className={`nav-link ${
+                                                        isActive(
+                                                            'metodos-pago.*',
+                                                        )
+                                                            ? 'active'
+                                                            : ''
+                                                    }`}
+                                                >
+                                                    <i className="nav-icon bi bi-credit-card-2-front"></i>
+                                                    <p>Métodos de pago</p>
                                                 </Link>
                                             </li>
                                         )}

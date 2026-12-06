@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'client_uuid',
     'tracking_mrw',
     'remitente',
+    'descripcion',
     'rango_peso',
     'tipo_paquete',
     'tipo_seguro',

@@ -170,6 +170,12 @@ class PedidoController extends Controller
             403,
             'Tu rol solo puede consultar los pedidos asignados.',
         );
+        abort_if(
+            ! Roles::isColector($request->user())
+                && $pedido->estado === Pedido::STATUS_PICKED_UP,
+            403,
+            'No se puede editar un pedido cuando el conductor lo ha recogido.',
+        );
         $this->normalize($request);
 
         if (! Roles::isColector($request->user())) {
@@ -199,6 +205,12 @@ class PedidoController extends Controller
             Roles::isConductor($request->user()),
             403,
             'Tu rol solo puede consultar los pedidos asignados.',
+        );
+        abort_if(
+            ! Roles::isColector($request->user())
+                && $pedido->estado === Pedido::STATUS_PICKED_UP,
+            403,
+            'No se puede eliminar un pedido cuando el conductor lo ha recogido.',
         );
         $pedido->delete();
 
@@ -311,6 +323,7 @@ class PedidoController extends Controller
             ])],
             'tracking_mrw' => ['required', 'string', 'max:60'],
             'remitente' => ['nullable', 'string', 'max:120'],
+            'descripcion' => ['nullable', 'string', 'max:500'],
             'tipo_servicio' => ['required', Rule::in([
                 Pedido::SERVICE_TYPE_STANDARD,
                 Pedido::SERVICE_TYPE_EXPRESS,
@@ -406,6 +419,7 @@ class PedidoController extends Controller
             'estado' => $pedido->estado,
             'tracking_mrw' => $pedido->tracking_mrw,
             'remitente' => $pedido->remitente,
+            'descripcion' => $pedido->descripcion,
             'rango_peso' => $pedido->rango_peso,
             'tipo_paquete' => $pedido->tipo_paquete,
             'tipo_seguro' => $pedido->tipo_seguro === Pedido::INSURANCE_BASIC

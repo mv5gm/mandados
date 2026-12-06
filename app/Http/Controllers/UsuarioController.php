@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\ActualizarFotoPerfil;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,6 +15,8 @@ use Spatie\Permission\Models\Role;
 
 class UsuarioController extends Controller
 {
+    public function __construct(private readonly ActualizarFotoPerfil $actualizarFotoPerfil) {}
+
     /**
      * Display a paginated listing of users.
      */
@@ -36,6 +39,7 @@ class UsuarioController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
+                'foto_perfil_url' => $user->foto_perfil_url,
                 'email_verified_at' => $user->email_verified_at?->toIso8601String(),
                 'created_at' => $user->created_at?->toIso8601String(),
                 'roles' => $user->roles->map(fn (Role $role): array => [
@@ -62,6 +66,8 @@ class UsuarioController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'confirmed', Password::defaults()],
+            // Validamos solo que sea imagen; el tamaño se sanea (redimensiona/comprime) al guardar.
+            'foto_perfil' => ['nullable', 'file', 'image'],
             'roles' => ['array'],
             'roles.*' => ['string', 'exists:roles,name'],
         ]);
@@ -71,6 +77,8 @@ class UsuarioController extends Controller
             'email' => $validated['email'],
             'password' => Hash::make($validated['password']),
         ]);
+
+        $this->actualizarFotoPerfil->handle($user, $request->file('foto_perfil'));
 
         $user->syncRoles($validated['roles'] ?? []);
 
@@ -95,6 +103,9 @@ class UsuarioController extends Controller
                 Rule::unique('users', 'email')->ignore($user->id),
             ],
             'password' => ['nullable', 'confirmed', Password::defaults()],
+            // Validamos solo que sea imagen; el tamaño se sanea (redimensiona/comprime) al guardar.
+            'foto_perfil' => ['nullable', 'file', 'image'],
+            'eliminar_foto' => ['sometimes', 'boolean'],
             'roles' => ['array'],
             'roles.*' => ['string', 'exists:roles,name'],
         ]);
@@ -106,6 +117,12 @@ class UsuarioController extends Controller
                 ? ['password' => Hash::make($validated['password'])]
                 : []),
         ]);
+
+        $this->actualizarFotoPerfil->handle(
+            $user,
+            $request->file('foto_perfil'),
+            $request->boolean('eliminar_foto'),
+        );
 
         $user->syncRoles($validated['roles'] ?? []);
 
@@ -122,6 +139,8 @@ class UsuarioController extends Controller
         if ($request->user()->is($user)) {
             abort(403, 'No puedes eliminar tu propia cuenta.');
         }
+
+        $this->actualizarFotoPerfil->eliminar($user);
 
         $user->delete();
 
