@@ -163,6 +163,52 @@ export default function AuthenticatedLayout({ header, children }) {
                                 </li>
                             )}
 
+                            {isAdmin() && (
+                                <li className="nav-item">
+                                    <Link
+                                        href={route('ingresos.index')}
+                                        className={`nav-link ${
+                                            isActive('ingresos.*')
+                                                ? 'active'
+                                                : ''
+                                        }`}
+                                    >
+                                        <i className="nav-icon bi bi-cash-coin"></i>
+                                        <p>Ingresos</p>
+                                    </Link>
+                                </li>
+                            )}
+
+                            {isAdmin() && (
+                                <li className="nav-item">
+                                    <Link
+                                        href={route('otros-ingresos.index')}
+                                        className={`nav-link ${
+                                            isActive('otros-ingresos.*')
+                                                ? 'active'
+                                                : ''
+                                        }`}
+                                    >
+                                        <i className="nav-icon bi bi-wallet2"></i>
+                                        <p>Otros ingresos</p>
+                                    </Link>
+                                </li>
+                            )}
+
+                            {isAdmin() && (
+                                <li className="nav-item">
+                                    <Link
+                                        href={route('gastos.index')}
+                                        className={`nav-link ${
+                                            isActive('gastos.*') ? 'active' : ''
+                                        }`}
+                                    >
+                                        <i className="nav-icon bi bi-receipt"></i>
+                                        <p>Gastos</p>
+                                    </Link>
+                                </li>
+                            )}
+
                             {can('users.view') && (
                                 <li className="nav-item">
                                     <Link

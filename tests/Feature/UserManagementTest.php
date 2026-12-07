@@ -198,19 +198,20 @@ class UserManagementTest extends TestCase
         $this->assertModelExists($this->admin);
     }
 
-    public function test_new_users_receive_the_user_role_when_registering(): void
+    public function test_public_registration_route_is_not_available(): void
     {
-        Role::findOrCreate('usuario', 'web');
+        $this->get('/register')->assertNotFound();
 
         $this->post('/register', [
             'name' => 'Registrado',
             'email' => 'registrado@example.com',
             'password' => 'password',
             'password_confirmation' => 'password',
-        ])->assertRedirect(route('dashboard', absolute: false));
+        ])->assertNotFound();
 
-        $user = User::query()->where('email', 'registrado@example.com')->firstOrFail();
-
-        $this->assertTrue($user->hasRole('usuario'));
+        $this->assertGuest();
+        $this->assertDatabaseMissing('users', [
+            'email' => 'registrado@example.com',
+        ]);
     }
 }

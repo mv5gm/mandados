@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['pedido_id', 'tipo', 'ruta', 'estado', 'subido_por'])]
+#[Fillable(['pedido_id', 'tipo', 'ruta', 'path', 'estado', 'subido_por'])]
 class DocumentoPedido extends Model
 {
     protected $table = 'documentos_pedidos';

@@ -1,36 +1,23 @@
 <?php
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\GastoController;
+use App\Http\Controllers\IngresoController;
 use App\Http\Controllers\MetodoPagoController;
+use App\Http\Controllers\OtroIngresoController;
 use App\Http\Controllers\PedidoController;
 use App\Http\Controllers\PerfilController;
 use App\Http\Controllers\RolController;
 use App\Http\Controllers\TasaCambioController;
 use App\Http\Controllers\UsuarioController;
 use App\Http\Controllers\ViajeController;
-use App\Models\User;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
 
 Route::get('/', [AuthenticatedSessionController::class, 'create']);
 
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::get('/dashboard', function (Request $request) {
-        $user = $request->user();
-
-        return Inertia::render('Dashboard', [
-            'stats' => [
-                'users' => $user->can('users.view') ? User::count() : null,
-                'roles' => $user->can('roles.view') ? Role::count() : null,
-                'permissions' => $user->can('roles.view') ? Permission::count() : null,
-            ],
-            'roles' => $user->getRoleNames(),
-            'permissionsCount' => $user->getAllPermissions()->count(),
-        ]);
-    })->name('dashboard');
+    Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
     Route::get('users', [UsuarioController::class, 'index'])
         ->middleware('permission:users.view')
@@ -70,6 +57,45 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('viajes/{viaje}', [ViajeController::class, 'destroy'])
         ->middleware('permission:batches.assign')
         ->name('viajes.destroy');
+
+    Route::get('ingresos', [IngresoController::class, 'index'])
+        ->middleware('role:admin')
+        ->name('ingresos.index');
+    Route::post('ingresos', [IngresoController::class, 'store'])
+        ->middleware('role:admin')
+        ->name('ingresos.store');
+    Route::put('ingresos/{ingreso}', [IngresoController::class, 'update'])
+        ->middleware('role:admin')
+        ->name('ingresos.update');
+    Route::delete('ingresos/{ingreso}', [IngresoController::class, 'destroy'])
+        ->middleware('role:admin')
+        ->name('ingresos.destroy');
+
+    Route::get('otros-ingresos', [OtroIngresoController::class, 'index'])
+        ->middleware('role:admin')
+        ->name('otros-ingresos.index');
+    Route::post('otros-ingresos', [OtroIngresoController::class, 'store'])
+        ->middleware('role:admin')
+        ->name('otros-ingresos.store');
+    Route::put('otros-ingresos/{otros_ingreso}', [OtroIngresoController::class, 'update'])
+        ->middleware('role:admin')
+        ->name('otros-ingresos.update');
+    Route::delete('otros-ingresos/{otros_ingreso}', [OtroIngresoController::class, 'destroy'])
+        ->middleware('role:admin')
+        ->name('otros-ingresos.destroy');
+
+    Route::get('gastos', [GastoController::class, 'index'])
+        ->middleware('role:admin')
+        ->name('gastos.index');
+    Route::post('gastos', [GastoController::class, 'store'])
+        ->middleware('role:admin')
+        ->name('gastos.store');
+    Route::put('gastos/{gasto}', [GastoController::class, 'update'])
+        ->middleware('role:admin')
+        ->name('gastos.update');
+    Route::delete('gastos/{gasto}', [GastoController::class, 'destroy'])
+        ->middleware('role:admin')
+        ->name('gastos.destroy');
 
     Route::get('roles', [RolController::class, 'index'])
         ->middleware('permission:roles.view')

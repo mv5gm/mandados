@@ -43,6 +43,19 @@ class Pago extends Model
     public const ESTADO_REEMBOLSADO = 'reembolsado';
 
     /**
+     * Estados disponibles para un pago.
+     *
+     * @var array<string, string>
+     */
+    public const ESTADOS = [
+        self::ESTADO_PENDIENTE => 'Pendiente',
+        self::ESTADO_ENVIADO => 'Enviado',
+        self::ESTADO_VERIFICADO => 'Verificado',
+        self::ESTADO_RECHAZADO => 'Rechazado',
+        self::ESTADO_REEMBOLSADO => 'Reembolsado',
+    ];
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>

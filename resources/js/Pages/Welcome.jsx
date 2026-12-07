@@ -1,6 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
 
-export default function Welcome({ canLogin, canRegister, laravelVersion, phpVersion }) {
+export default function Welcome({ canLogin, laravelVersion, phpVersion }) {
     return (
         <>
             <Head title="Bienvenido" />
@@ -25,14 +25,6 @@ export default function Welcome({ canLogin, canRegister, laravelVersion, phpVers
                                     className="btn btn-outline-primary"
                                 >
                                     Iniciar sesión
-                                </Link>
-                            )}
-                            {canRegister && (
-                                <Link
-                                    href={route('register')}
-                                    className="btn btn-primary"
-                                >
-                                    Registrarse
                                 </Link>
                             )}
                         </div>
@@ -71,14 +63,6 @@ export default function Welcome({ canLogin, canRegister, laravelVersion, phpVers
                                         >
                                             <i className="bi bi-box-arrow-in-right me-2"></i>
                                             Acceder al panel
-                                        </Link>
-                                    )}
-                                    {canRegister && (
-                                        <Link
-                                            href={route('register')}
-                                            className="btn btn-outline-secondary btn-lg"
-                                        >
-                                            Crear una cuenta
                                         </Link>
                                     )}
                                 </div>

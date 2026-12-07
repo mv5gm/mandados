@@ -12,6 +12,7 @@ use App\Support\Roles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -33,7 +34,7 @@ class ViajeController extends Controller
                 'conductor:id,usuario_id,placa,peso_maximo_kg',
                 'conductor.user:id,name',
                 'pedidos:id,viaje_id,code,cliente_id,estado,estado_pago,total_usd,entregado_el',
-                'pedidos.cliente:id,name',
+                'pedidos.cliente:id,name,foto_perfil',
                 'pedidos.pagos:id,pedido_id,monto_usd,estado',
             ])
             ->withCount('pedidos')
@@ -92,6 +93,18 @@ class ViajeController extends Controller
 
         if (! $isColector) {
             $pedidos->whereIn('viaje_id', Roles::assignedViajeIds($request->user()) ?: [-1]);
+        } else {
+            // Para crear/gestionar viajes, mostrar solo pedidos sin viaje asignado.
+            // (Los ya asignados a este viaje se conservan en el formulario de edición.)
+            $pedidos->where(function ($query) use ($request): void {
+                $query->whereNull('viaje_id')
+                    ->whereNotIn('estado', [Pedido::STATUS_DELIVERED, Pedido::STATUS_CANCELLED]);
+
+                $viajeId = $request->integer('viaje_id');
+                if ($viajeId > 0) {
+                    $query->orWhere('viaje_id', $viajeId);
+                }
+            });
         }
 
         $options['pedidos'] = $pedidos
@@ -283,35 +296,50 @@ class ViajeController extends Controller
         $this->ensureAssigned($request, $viaje);
 
         $pedidos = Pedido::query()
-            ->with(['cliente:id,name,email', 'viaje:id,code'])
+            ->with(['cliente:id,name,email,foto_perfil', 'viaje:id,code', 'documentos:id,pedido_id,tipo,path'])
             ->latest('id')
             ->get()
-            ->map(fn (Pedido $pedido): array => [
-                'id' => $pedido->id,
-                'code' => $pedido->code,
-                'cliente_nombre' => $pedido->cliente?->name,
-                'cliente_email' => $pedido->cliente?->email,
-                'viaje_id' => $pedido->viaje_id,
-                'viaje_code' => $pedido->viaje?->code,
-                'estado' => $pedido->estado,
-                'estado_pago' => $pedido->estado_pago,
-                'tracking_mrw' => $pedido->tracking_mrw,
-                'remitente' => $pedido->remitente,
-                'descripcion' => $pedido->descripcion,
-                'tipo_servicio' => $pedido->tipo_servicio === Pedido::SERVICE_TYPE_STANDARD
-                    ? 'estandar'
-                    : $pedido->tipo_servicio,
-                'rango_peso' => $pedido->rango_peso,
-                'tipo_paquete' => $pedido->tipo_paquete,
-                'sector_entrega' => $pedido->sector_entrega,
-                'calle_entrega' => $pedido->calle_entrega,
-                'referencia_entrega' => $pedido->referencia_entrega,
-                'total_usd' => $pedido->total_usd,
-                'en_este_viaje' => (int) $pedido->viaje_id === $viaje->id,
-                'disponible' => $pedido->viaje_id === null
-                    && $pedido->estado !== Pedido::STATUS_CANCELLED
-                    && $pedido->estado !== Pedido::STATUS_DELIVERED,
-            ]);
+            ->map(function (Pedido $pedido) use ($viaje): array {
+                $fotoPedido = $pedido->documentos->firstWhere('tipo', 'foto_pedido');
+                $fotoPedidoPath = ltrim((string) ($fotoPedido?->path ?? $fotoPedido?->ruta ?? ''), '/');
+                $fotoPedidoUrl = $fotoPedidoPath === ''
+                    ? null
+                    : (is_file(public_path($fotoPedidoPath)) ? asset($fotoPedidoPath) : Storage::disk('public')->url($fotoPedidoPath));
+
+                $fotoCliente = ltrim((string) ($pedido->cliente?->foto_perfil ?? ''), '/');
+                $fotoClienteUrl = $fotoCliente === ''
+                    ? null
+                    : (is_file(public_path($fotoCliente)) ? asset($fotoCliente) : Storage::disk('public')->url($fotoCliente));
+
+                return [
+                    'id' => $pedido->id,
+                    'code' => $pedido->code,
+                    'cliente_nombre' => $pedido->cliente?->name,
+                    'cliente_email' => $pedido->cliente?->email,
+                    'cliente_foto_url' => $fotoClienteUrl,
+                    'foto_pedido_url' => $fotoPedidoUrl,
+                    'viaje_id' => $pedido->viaje_id,
+                    'viaje_code' => $pedido->viaje?->code,
+                    'estado' => $pedido->estado,
+                    'estado_pago' => $pedido->estado_pago,
+                    'tracking_mrw' => $pedido->tracking_mrw,
+                    'remitente' => $pedido->remitente,
+                    'descripcion' => $pedido->descripcion,
+                    'tipo_servicio' => $pedido->tipo_servicio === Pedido::SERVICE_TYPE_STANDARD
+                        ? 'estandar'
+                        : $pedido->tipo_servicio,
+                    'rango_peso' => $pedido->rango_peso,
+                    'tipo_paquete' => $pedido->tipo_paquete,
+                    'sector_entrega' => $pedido->sector_entrega,
+                    'calle_entrega' => $pedido->calle_entrega,
+                    'referencia_entrega' => $pedido->referencia_entrega,
+                    'total_usd' => $pedido->total_usd,
+                    'en_este_viaje' => (int) $pedido->viaje_id === $viaje->id,
+                    'disponible' => $pedido->viaje_id === null
+                        && $pedido->estado !== Pedido::STATUS_CANCELLED
+                        && $pedido->estado !== Pedido::STATUS_DELIVERED,
+                ];
+            });
 
         return response()->json(['pedidos' => $pedidos]);
     }
@@ -648,7 +676,7 @@ class ViajeController extends Controller
             'conductor:id,usuario_id,placa,peso_maximo_kg',
             'conductor.user:id,name',
             'pedidos:id,viaje_id,code,cliente_id,estado,estado_pago,total_usd,entregado_el',
-            'pedidos.cliente:id,name',
+            'pedidos.cliente:id,name,foto_perfil',
             'pedidos.pagos:id,pedido_id,monto_usd,estado',
         ]);
 
@@ -698,6 +726,7 @@ class ViajeController extends Controller
                     'estado_pago' => $pedido->estado_pago,
                     'entregado_el' => $pedido->entregado_el?->toIso8601String(),
                     'cliente_nombre' => $pedido->cliente?->name,
+                    'cliente_foto_url' => $pedido->cliente?->foto_perfil_url,
                     'total_usd' => $pedido->total_usd,
                     'pagos_count' => $pagos->count(),
                     'total_pagado_usd' => number_format($pagado, 2, '.', ''),

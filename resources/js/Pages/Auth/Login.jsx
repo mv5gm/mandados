@@ -110,13 +110,6 @@ export default function Login({ status, canResetPassword }) {
                         ¿Olvidaste tu contraseña?
                     </Link>
                 )}
-
-                <Link
-                    href={route('register')}
-                    className="text-decoration-none ms-auto"
-                >
-                    Crear una cuenta
-                </Link>
             </div>
         </GuestLayout>
     );

@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\SanitizarImagen;
 use App\Http\Controllers\Controller;
 use App\Models\Ajuste;
+use App\Models\DocumentoPedido;
 use App\Models\Pedido;
 use App\Models\TasaCambio;
 use App\Models\User;
@@ -12,6 +14,7 @@ use App\Support\MetodosPagoEmpresa;
 use App\Support\Roles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class PedidoController extends Controller
@@ -142,6 +145,7 @@ class PedidoController extends Controller
 
         $this->applyPricing($pedido);
         $pedido->save();
+        $this->guardarFotos($request, $pedido);
 
         return response()->json([
             'message' => 'Pedido creado correctamente.',
@@ -188,6 +192,7 @@ class PedidoController extends Controller
 
         $this->applyPricing($pedido);
         $pedido->save();
+        $this->guardarFotos($request, $pedido);
 
         return response()->json([
             'message' => 'Pedido actualizado correctamente.',
@@ -349,7 +354,39 @@ class PedidoController extends Controller
             'fecha_recogida_agendada' => ['nullable', 'date_format:Y-m-d'],
             'metodo_pago' => ['nullable', Rule::in(array_keys(MetodosPagoEmpresa::all()))],
             'notas' => ['nullable', 'string', 'max:2000'],
+            // Validamos solo que sean imágenes; el tamaño se sanea (redimensiona/comprime) al guardar.
+            'fotos' => ['nullable', 'array', 'max:8'],
+            'fotos.*' => ['file', 'image'],
         ];
+    }
+
+    /**
+     * Guarda fotos del pedido en public/ (saneadas a <=500KB) y las registra como documentos.
+     */
+    private function guardarFotos(Request $request, Pedido $pedido): void
+    {
+        if (! $request->hasFile('fotos')) {
+            return;
+        }
+
+        $files = $request->file('fotos');
+        $files = is_array($files) ? $files : [$files];
+        $sanitizer = app(SanitizarImagen::class);
+
+        foreach ($files as $file) {
+            if (! $file) {
+                continue;
+            }
+
+            $ruta = $sanitizer->guardarEnPublic($file, 'pedidos/'.$pedido->id, 'fotos');
+
+            $pedido->documentos()->create([
+                'tipo' => 'foto_pedido',
+                'path' => $ruta,
+                'estado' => DocumentoPedido::ESTADO_PENDIENTE,
+                'subido_por' => $request->user()?->id,
+            ]);
+        }
     }
 
     private function resolveCode(): string
@@ -403,7 +440,20 @@ class PedidoController extends Controller
      */
     private function payload(Pedido $pedido): array
     {
-        $pedido->loadMissing(['cliente:id,name,email', 'viaje:id,code']);
+        $pedido->loadMissing(['cliente:id,name,email', 'viaje:id,code', 'documentos:id,pedido_id,tipo,path,created_at']);
+
+        $fotos = $pedido->documentos
+            ->where('tipo', 'foto_pedido')
+            ->values()
+            ->map(function ($doc): array {
+                $path = ltrim((string) ($doc->path ?? $doc->ruta ?? ''), '/');
+                $url = $path === '' ? '' : (is_file(public_path($path)) ? asset($path) : Storage::disk('public')->url($path));
+
+                return [
+                    'id' => $doc->id,
+                    'url' => $url,
+                ];
+            })->all();
 
         return [
             'id' => $pedido->id,
@@ -434,6 +484,7 @@ class PedidoController extends Controller
             'metodo_pago' => $pedido->metodo_pago,
             'estado_pago' => $pedido->estado_pago,
             'notas' => $pedido->notas,
+            'fotos' => $fotos,
             'tarifa_base_usd' => $pedido->tarifa_base_usd,
             'total_usd' => $pedido->total_usd,
             'tasa_cambio' => $pedido->tasa_cambio,
