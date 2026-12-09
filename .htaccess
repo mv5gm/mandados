@@ -1,0 +1,38 @@
+# ----------------------------------------------------------------------
+# Laravel: enviar todas las peticiones a la carpeta public/
+#
+# Usar este archivo solo cuando el "document root" del hosting apunta a
+# la raíz del proyecto y no se puede cambiar a public/ (hosting
+# compartido). La reescritura es interna: la URL sigue siendo limpia
+# (ej. https://midominio.com/login) y nunca muestra /public.
+# ----------------------------------------------------------------------
+
+<IfModule mod_rewrite.c>
+    <IfModule mod_negotiation.c>
+        Options -MultiViews
+    </IfModule>
+
+    RewriteEngine On
+
+    # No reescribir las peticiones que ya apuntan a public/
+    RewriteCond %{REQUEST_URI} !^/public/
+
+    # Enviar todo lo demás a public/ (incluida la raíz "/")
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+# Sin listado de directorios
+Options -Indexes
+
+# Bloquear archivos sensibles de la raíz (.env, .git, etc.)
+<IfModule mod_authz_core.c>
+    <FilesMatch "^\.">
+        Require all denied
+    </FilesMatch>
+</IfModule>
+<IfModule !mod_authz_core.c>
+    <FilesMatch "^\.">
+        Order allow,deny
+        Deny from all
+    </FilesMatch>
+</IfModule>
