@@ -56,6 +56,13 @@ class OrderManagementTest extends TestCase
                 ->has('viajes'));
     }
 
+    public function test_admins_can_see_the_orders_list_with_a_trailing_slash(): void
+    {
+        $this->actingAs($this->admin)
+            ->get('/pedidos/')
+            ->assertOk();
+    }
+
     public function test_admins_can_create_orders(): void
     {
         $response = $this->actingAs($this->admin)

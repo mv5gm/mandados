@@ -12,7 +12,6 @@ use App\Support\Roles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -301,15 +300,9 @@ class ViajeController extends Controller
             ->get()
             ->map(function (Pedido $pedido) use ($viaje): array {
                 $fotoPedido = $pedido->documentos->firstWhere('tipo', 'foto_pedido');
-                $fotoPedidoPath = ltrim((string) ($fotoPedido?->path ?? $fotoPedido?->ruta ?? ''), '/');
-                $fotoPedidoUrl = $fotoPedidoPath === ''
-                    ? null
-                    : (is_file(public_path($fotoPedidoPath)) ? asset($fotoPedidoPath) : Storage::disk('public')->url($fotoPedidoPath));
+                $fotoPedidoUrl = $fotoPedido?->urlPublica();
 
-                $fotoCliente = ltrim((string) ($pedido->cliente?->foto_perfil ?? ''), '/');
-                $fotoClienteUrl = $fotoCliente === ''
-                    ? null
-                    : (is_file(public_path($fotoCliente)) ? asset($fotoCliente) : Storage::disk('public')->url($fotoCliente));
+                $fotoClienteUrl = $pedido->cliente?->foto_perfil_url;
 
                 return [
                     'id' => $pedido->id,

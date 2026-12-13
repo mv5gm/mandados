@@ -14,7 +14,6 @@ use App\Support\MetodosPagoEmpresa;
 use App\Support\Roles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class PedidoController extends Controller
@@ -361,7 +360,7 @@ class PedidoController extends Controller
     }
 
     /**
-     * Guarda fotos del pedido en public/ (saneadas a <=500KB) y las registra como documentos.
+     * Guarda fotos del pedido en public/uploads/pedidos (saneadas a <=500KB) y las registra como documentos.
      */
     private function guardarFotos(Request $request, Pedido $pedido): void
     {
@@ -378,7 +377,7 @@ class PedidoController extends Controller
                 continue;
             }
 
-            $ruta = $sanitizer->guardarEnPublic($file, 'pedidos/'.$pedido->id, 'fotos');
+            $ruta = $sanitizer->guardarEnPublic($file, 'uploads/pedidos/'.$pedido->id, 'fotos');
 
             $pedido->documentos()->create([
                 'tipo' => 'foto_pedido',
@@ -445,15 +444,10 @@ class PedidoController extends Controller
         $fotos = $pedido->documentos
             ->where('tipo', 'foto_pedido')
             ->values()
-            ->map(function ($doc): array {
-                $path = ltrim((string) ($doc->path ?? $doc->ruta ?? ''), '/');
-                $url = $path === '' ? '' : (is_file(public_path($path)) ? asset($path) : Storage::disk('public')->url($path));
-
-                return [
-                    'id' => $doc->id,
-                    'url' => $url,
-                ];
-            })->all();
+            ->map(fn (DocumentoPedido $doc): array => [
+                'id' => $doc->id,
+                'url' => $doc->urlPublica() ?? '',
+            ])->all();
 
         return [
             'id' => $pedido->id,

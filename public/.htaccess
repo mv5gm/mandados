@@ -20,9 +20,8 @@
 
     # Send Requests To Front Controller...
     # Se envían también las carpetas (no solo las rutas inexistentes) para
-    # evitar que una carpeta de subidas choque con una ruta, por ejemplo
-    # /pedidos (ruta) vs public/pedidos (fotos). Los archivos reales se
-    # siguen sirviendo directamente.
+    # evitar que una carpeta de subidas choque con una ruta. Los archivos
+    # reales se siguen sirviendo directamente.
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^ index.php [L]
 </IfModule>
