@@ -3,55 +3,134 @@
 namespace App\Http\Controllers\Api;
 
 use App\Actions\ActualizarFotoPerfil;
+use App\Actions\RegistrarCuenta;
 use App\Http\Controllers\Controller;
+use App\Models\DocumentoConductor;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Spatie\Permission\Models\Role;
 
 class AuthController extends Controller
 {
     /**
-     * Register a new client and return an API token.
+     * Documentos que debe cargar un conductor al registrarse.
+     *
+     * @var array<int, string>
+     */
+    private const DOCUMENTOS_CONDUCTOR = [
+        DocumentoConductor::TIPO_RIF,
+        DocumentoConductor::TIPO_ANTECEDENTES_PENALES,
+        DocumentoConductor::TIPO_LICENCIA,
+        DocumentoConductor::TIPO_CERTIFICADO_MEDICO,
+        DocumentoConductor::TIPO_REGISTRO_VEHICULO,
+        DocumentoConductor::TIPO_POLIZA_SEGURO,
+        DocumentoConductor::TIPO_FOTO_VEHICULO,
+    ];
+
+    /**
+     * Register a new client or driver with their personal data, photos,
+     * signature, address and (for drivers) documents.
      */
     public function register(Request $request): JsonResponse
     {
-        $data = $request->validate([
+        $rules = [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
-            'cedula' => ['nullable', 'string', 'max:20', 'unique:users,cedula'],
-            'phone' => ['nullable', 'string', 'max:30'],
+            'cedula' => ['required', 'string', 'max:20', 'unique:users,cedula'],
+            'phone' => ['required', 'string', 'max:30'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
-        ], [
+            'role' => ['required', 'in:cliente,conductor'],
+
+            // Datos gráficos: selfie, cédula y firma dibujada (data URL).
+            'foto_perfil' => ['required', 'file', 'image', 'max:5120'],
+            'cedula_foto' => ['required', 'file', 'image', 'max:5120'],
+            'firma_base64' => ['required', 'string', 'max:4000000'],
+
+            // Dirección que se usará en las entregas.
+            'sector' => ['required', 'string', 'max:120'],
+            'calle' => ['nullable', 'string', 'max:160'],
+            'referencia' => ['nullable', 'string', 'max:1000'],
+            'lat' => ['required', 'numeric', 'between:-90,90'],
+            'lon' => ['required', 'numeric', 'between:-180,180'],
+
+            'acepta_terminos' => ['required', 'accepted'],
+
+            // Solo conductores: datos del vehículo y documentos.
+            'placa' => ['required_if:role,conductor', 'nullable', 'string', 'max:20', 'unique:conductores,placa'],
+            'marca' => ['required_if:role,conductor', 'nullable', 'string', 'max:60'],
+            'modelo' => ['required_if:role,conductor', 'nullable', 'string', 'max:60'],
+            'color' => ['required_if:role,conductor', 'nullable', 'string', 'max:40'],
+        ];
+
+        foreach (self::DOCUMENTOS_CONDUCTOR as $documento) {
+            $rules[$documento] = ['required_if:role,conductor', 'nullable', 'file', 'image', 'max:5120'];
+        }
+
+        $mensajes = [
             'name.required' => 'El nombre es obligatorio.',
             'email.required' => 'El correo es obligatorio.',
             'email.email' => 'Ingresa un correo válido.',
             'email.unique' => 'Ya existe una cuenta con este correo.',
+            'cedula.required' => 'La cédula es obligatoria.',
             'cedula.unique' => 'Ya existe una cuenta con esta cédula.',
+            'phone.required' => 'El teléfono es obligatorio.',
             'password.required' => 'La contraseña es obligatoria.',
             'password.min' => 'La contraseña debe tener al menos 8 caracteres.',
             'password.confirmed' => 'Las contraseñas no coinciden.',
-        ]);
+            'role.required' => 'Selecciona cómo vas a usar la aplicación.',
+            'role.in' => 'Selecciona un tipo de cuenta válido.',
+            'foto_perfil.required' => 'La selfie de perfil es obligatoria.',
+            'foto_perfil.image' => 'La selfie debe ser una imagen válida.',
+            'foto_perfil.file' => 'La selfie debe ser un archivo válido.',
+            'cedula_foto.required' => 'La foto de la cédula es obligatoria.',
+            'cedula_foto.image' => 'La foto de la cédula debe ser una imagen válida.',
+            'cedula_foto.file' => 'La foto de la cédula debe ser un archivo válido.',
+            'firma_base64.required' => 'La firma digital es obligatoria.',
+            'firma_base64.max' => 'La firma digital es demasiado grande.',
+            'sector.required' => 'El sector es obligatorio.',
+            'lat.required' => 'Marca tu ubicación en el mapa.',
+            'lat.numeric' => 'La latitud no es válida.',
+            'lat.between' => 'La latitud no es válida.',
+            'lon.required' => 'Marca tu ubicación en el mapa.',
+            'lon.numeric' => 'La longitud no es válida.',
+            'lon.between' => 'La longitud no es válida.',
+            'acepta_terminos.required' => 'Debes aceptar los términos y condiciones.',
+            'acepta_terminos.accepted' => 'Debes aceptar los términos y condiciones.',
+            'placa.required_if' => 'La placa del vehículo es obligatoria.',
+            'placa.unique' => 'Ya existe un conductor registrado con esta placa.',
+            'marca.required_if' => 'La marca del vehículo es obligatoria.',
+            'modelo.required_if' => 'El modelo del vehículo es obligatorio.',
+            'color.required_if' => 'El color del vehículo es obligatorio.',
+            'foto_perfil.max' => 'La selfie debe pesar menos de 5 MB.',
+            'cedula_foto.max' => 'La foto de la cédula debe pesar menos de 5 MB.',
+        ];
 
-        $user = User::create([
-            'name' => $data['name'],
-            'email' => $data['email'],
-            'cedula' => $data['cedula'] ?? null,
-            'phone' => $data['phone'] ?? null,
-            'password' => $data['password'],
-            'status' => User::STATUS_ACTIVE,
-        ]);
-
-        $user->forceFill(['email_verified_at' => now()])->save();
-
-        if (Role::where('name', 'cliente')->where('guard_name', 'web')->exists()) {
-            $user->assignRole('cliente');
+        foreach (self::DOCUMENTOS_CONDUCTOR as $documento) {
+            $mensajes[$documento.'.max'] = 'Cada documento debe pesar menos de 5 MB.';
         }
 
-        return $this->tokenResponse($user, $request, 201);
+        $data = $request->validate($rules, $mensajes);
+
+        $documentos = [];
+
+        foreach (self::DOCUMENTOS_CONDUCTOR as $documento) {
+            if ($request->hasFile($documento)) {
+                $documentos[$documento] = $request->file($documento);
+            }
+        }
+
+        $user = app(RegistrarCuenta::class)->handle(
+            $data,
+            $request->file('foto_perfil'),
+            $request->file('cedula_foto'),
+            $data['firma_base64'],
+            $documentos,
+        );
+
+        return $this->tokenResponse($user->fresh(), $request, 201);
     }
 
     /**
@@ -118,8 +197,8 @@ class AuthController extends Controller
             'cedula' => ['nullable', 'string', 'max:20', Rule::unique('users', 'cedula')->ignore($user->id)],
             'phone' => ['nullable', 'string', 'max:30'],
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
-            // Validamos solo que sea imagen; el tamaño se sanea (redimensiona/comprime) al guardar.
-            'foto_perfil' => ['nullable', 'file', 'image'],
+            // Validamos el tipo de archivo; el tamaño se sanea (redimensiona/comprime) al guardar.
+            'foto_perfil' => ['nullable', 'file', 'image', 'max:5120'],
             'remove_foto_perfil' => ['nullable', 'boolean'],
         ], [
             'name.required' => 'El nombre es obligatorio.',
@@ -131,6 +210,7 @@ class AuthController extends Controller
             'password.confirmed' => 'Las contraseñas no coinciden.',
             'foto_perfil.image' => 'La foto de perfil debe ser una imagen válida.',
             'foto_perfil.file' => 'La foto de perfil debe ser un archivo válido.',
+            'foto_perfil.max' => 'La foto de perfil debe pesar menos de 5 MB.',
         ]);
 
         $user->name = $data['name'];
@@ -176,11 +256,15 @@ class AuthController extends Controller
      */
     private function userPayload(User $user): array
     {
-        $user->loadMissing(['direcciones' => fn ($query) => $query
-            ->orderByDesc('predeterminada')
-            ->orderByDesc('id')]);
+        $user->loadMissing([
+            'direcciones' => fn ($query) => $query
+                ->orderByDesc('predeterminada')
+                ->orderByDesc('id'),
+            'conductor',
+        ]);
 
         $direccion = $user->direcciones->first();
+        $conductor = $user->conductor;
 
         return [
             'id' => $user->id,
@@ -200,6 +284,14 @@ class AuthController extends Controller
                 'lat' => $direccion->lat,
                 'lon' => $direccion->lon,
                 'predeterminada' => (bool) $direccion->predeterminada,
+            ] : null,
+            'conductor' => $conductor ? [
+                'id' => $conductor->id,
+                'estatus' => $conductor->estatus,
+                'placa' => $conductor->placa,
+                'marca' => $conductor->marca,
+                'modelo' => $conductor->modelo,
+                'color' => $conductor->color,
             ] : null,
             'created_at' => $user->created_at,
         ];

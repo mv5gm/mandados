@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Support\ArchivosFotos;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -12,7 +13,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
 
@@ -20,6 +20,9 @@ use Spatie\Permission\Traits\HasRoles;
     'name',
     'foto_perfil',
     'cedula',
+    'cedula_foto',
+    'firma',
+    'terminos_aceptados_el',
     'phone',
     'birth_date',
     'email',
@@ -55,6 +58,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'phone_verified_at' => 'datetime',
+            'terminos_aceptados_el' => 'datetime',
             'birth_date' => 'date',
             'password' => 'hashed',
         ];
@@ -65,7 +69,7 @@ class User extends Authenticatable
      */
     public function conductor(): HasOne
     {
-        return $this->hasOne(Conductor::class);
+        return $this->hasOne(Conductor::class, 'usuario_id');
     }
 
     /**
@@ -102,23 +106,28 @@ class User extends Authenticatable
 
     /**
      * URL pública de la foto de perfil almacenada.
-     * Soporta archivos en public/ (nuevo) y rutas antiguas del disco public (storage).
+     * Soporta archivos en public/, en el disco configurado (bucket) y rutas
+     * antiguas del disco local "public" (storage).
      */
     protected function fotoPerfilUrl(): Attribute
     {
-        return Attribute::get(function (): ?string {
-            if ($this->foto_perfil === null) {
-                return null;
-            }
+        return Attribute::get(fn (): ?string => ArchivosFotos::url($this->foto_perfil));
+    }
 
-            $path = ltrim($this->foto_perfil, '/');
+    /**
+     * URL pública de la foto de la cédula (usada por el personal al verificar).
+     */
+    protected function cedulaFotoUrl(): Attribute
+    {
+        return Attribute::get(fn (): ?string => ArchivosFotos::url($this->cedula_foto));
+    }
 
-            if (is_file(public_path($path))) {
-                return asset($path);
-            }
-
-            return Storage::disk('public')->url($path);
-        });
+    /**
+     * URL pública de la firma digital capturada en el registro.
+     */
+    protected function firmaUrl(): Attribute
+    {
+        return Attribute::get(fn (): ?string => ArchivosFotos::url($this->firma));
     }
 
     public function isActive(): bool

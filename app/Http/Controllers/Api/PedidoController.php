@@ -296,6 +296,7 @@ class PedidoController extends Controller
             'date_format' => 'La fecha debe tener el formato AAAA-MM-DD.',
             'numeric' => 'Ingresa un número válido.',
             'min' => 'El valor no puede ser negativo.',
+            'fotos.*.max' => 'Cada foto del pedido debe pesar menos de 5 MB.',
         ];
     }
 
@@ -353,14 +354,15 @@ class PedidoController extends Controller
             'fecha_recogida_agendada' => ['nullable', 'date_format:Y-m-d'],
             'metodo_pago' => ['nullable', Rule::in(array_keys(MetodosPagoEmpresa::all()))],
             'notas' => ['nullable', 'string', 'max:2000'],
-            // Validamos solo que sean imágenes; el tamaño se sanea (redimensiona/comprime) al guardar.
+            // Validamos el tipo de archivo; el tamaño se sanea (redimensiona/comprime) al guardar.
             'fotos' => ['nullable', 'array', 'max:8'],
-            'fotos.*' => ['file', 'image'],
+            'fotos.*' => ['file', 'image', 'max:5120'],
         ];
     }
 
     /**
-     * Guarda fotos del pedido en public/uploads/pedidos (saneadas a <=500KB) y las registra como documentos.
+     * Guarda fotos del pedido (saneadas a <=500KB) en el almacenamiento de fotos
+     * (public/uploads/pedidos o el bucket configurado) y las registra como documentos.
      */
     private function guardarFotos(Request $request, Pedido $pedido): void
     {
@@ -377,7 +379,7 @@ class PedidoController extends Controller
                 continue;
             }
 
-            $ruta = $sanitizer->guardarEnPublic($file, 'uploads/pedidos/'.$pedido->id, 'fotos');
+            $ruta = $sanitizer->guardar($file, 'uploads/pedidos/'.$pedido->id, 'fotos');
 
             $pedido->documentos()->create([
                 'tipo' => 'foto_pedido',

@@ -15,6 +15,11 @@
 /auth.json
 /node_modules
 /public/build
+/public/cedulas
+/public/documentos-conductores
+/public/firmas
+/public/fotos-perfil
+/public/uploads
 /public/fonts-manifest.dev.json
 /public/hot
 /public/storage

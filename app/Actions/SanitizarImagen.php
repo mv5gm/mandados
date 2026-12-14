@@ -2,32 +2,46 @@
 
 namespace App\Actions;
 
+use App\Support\ArchivosFotos;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Sanea y guarda una imagen en public/ redimensionándola/comprimiéndola.
+ * Sanea y guarda una imagen redimensionándola/comprimiéndola.
  * No rechaza por tamaño: ajusta hasta <= 500 KB. Solo valida que sea imagen.
+ *
+ * El destino depende de config('filesystems.uploads_disk'): un bucket (Laravel
+ * Cloud) o, por defecto, el directorio public/ del proyecto.
  */
 final class SanitizarImagen
 {
     private const MAX_BYTES = 512000; // 500 KB
+
     private const MAX_DIMENSION = 1280;
 
-    public function guardarEnPublic(UploadedFile $foto, string $carpeta, string $campo = 'foto'): string
+    public function guardar(UploadedFile $foto, string $carpeta, string $campo = 'foto'): string
     {
-        $destino = public_path($carpeta);
+        $nombre = pathinfo($foto->hashName(), PATHINFO_FILENAME).'.jpg';
+        $rutaRelativa = trim($carpeta, '/').'/'.$nombre;
 
-        if (! is_dir($destino)) {
-            mkdir($destino, 0755, true);
+        $temporal = tempnam(sys_get_temp_dir(), 'mandados_img_');
+
+        if ($temporal === false) {
+            throw ValidationException::withMessages([
+                $campo => 'No se pudo procesar la imagen.',
+            ]);
         }
 
-        $nombre = pathinfo($foto->hashName(), PATHINFO_FILENAME).'.jpg';
-        $ruta = $destino.DIRECTORY_SEPARATOR.$nombre;
+        try {
+            $this->procesar($foto->getRealPath() ?: $foto->path(), $temporal, $campo);
+            ArchivosFotos::guardar($temporal, $rutaRelativa);
+        } finally {
+            if (is_file($temporal)) {
+                @unlink($temporal);
+            }
+        }
 
-        $this->procesar($foto->getRealPath() ?: $foto->path(), $ruta, $campo);
-
-        return $carpeta.'/'.$nombre;
+        return $rutaRelativa;
     }
 
     private function procesar(string $origen, string $destino, string $campo): void
@@ -76,6 +90,7 @@ final class SanitizarImagen
 
             if ($tamano <= self::MAX_BYTES) {
                 imagedestroy($src);
+
                 return;
             }
 

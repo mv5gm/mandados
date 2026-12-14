@@ -17,6 +17,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Disco de archivos subidos por los usuarios
+    |--------------------------------------------------------------------------
+    |
+    | Fotos de pedidos y de perfil. Si se deja vacío se guardan directamente en
+    | public/ (ideal para desarrollo local). En Laravel Cloud el filesystem es
+    | efímero, así que debe apuntar al disco del bucket, por ejemplo "public" o
+    | el nombre elegido al crear el bucket en la consola de Laravel Cloud.
+    |
+    */
+
+    'uploads_disk' => env('UPLOADS_DISK'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Filesystem Disks
     |--------------------------------------------------------------------------
     |

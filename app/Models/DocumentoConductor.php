@@ -26,6 +26,10 @@ class DocumentoConductor extends Model
 
     public const TIPO_CEDULA_FRENTE = 'cedula_frente';
 
+    public const TIPO_RIF = 'rif';
+
+    public const TIPO_ANTECEDENTES_PENALES = 'antecedentes_penales';
+
     public const TIPO_LICENCIA = 'licencia';
 
     public const TIPO_CERTIFICADO_MEDICO = 'certificado_medico';
@@ -35,6 +39,12 @@ class DocumentoConductor extends Model
     public const TIPO_MOTO_ACTUAL = 'moto_actual';
 
     public const TIPO_SELFIE = 'selfie';
+
+    public const TIPO_REGISTRO_VEHICULO = 'registro_vehiculo';
+
+    public const TIPO_POLIZA_SEGURO = 'poliza_seguro';
+
+    public const TIPO_FOTO_VEHICULO = 'foto_vehiculo';
 
     public const ESTADO_PENDIENTE = 'pendiente';
 

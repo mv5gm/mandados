@@ -3,12 +3,13 @@
 namespace App\Actions;
 
 use App\Models\User;
+use App\Support\ArchivosFotos;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Guarda, reemplaza o elimina la foto de perfil de un usuario.
- * Las fotos se guardan en public/fotos-perfil (accesibles directamente por URL).
+ * El destino depende de config('filesystems.uploads_disk'): un bucket (Laravel
+ * Cloud) o, por defecto, public/fotos-perfil (accesible directamente por URL).
  */
 final class ActualizarFotoPerfil
 {
@@ -21,7 +22,7 @@ final class ActualizarFotoPerfil
         if ($foto !== null) {
             $this->borrarArchivo($user);
 
-            $rutaRelativa = $this->sanitizarImagen->guardarEnPublic($foto, self::CARPETA, 'foto_perfil');
+            $rutaRelativa = $this->sanitizarImagen->guardar($foto, self::CARPETA, 'foto_perfil');
 
             $user->forceFill([
                 'foto_perfil' => $rutaRelativa,
@@ -46,20 +47,6 @@ final class ActualizarFotoPerfil
 
     private function borrarArchivo(User $user): void
     {
-        if ($user->foto_perfil === null) {
-            return;
-        }
-
-        $path = ltrim($user->foto_perfil, '/');
-        $publicFile = public_path($path);
-
-        if (is_file($publicFile)) {
-            @unlink($publicFile);
-        }
-
-        // Compatibilidad con fotos antiguas guardadas en el disco public (storage).
-        if (Storage::disk('public')->exists($path)) {
-            Storage::disk('public')->delete($path);
-        }
+        ArchivosFotos::eliminar($user->foto_perfil);
     }
 }
