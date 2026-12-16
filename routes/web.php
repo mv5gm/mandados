@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\ConductorController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GastoController;
 use App\Http\Controllers\IngresoController;
@@ -31,6 +32,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('users/{user}', [UsuarioController::class, 'destroy'])
         ->middleware('permission:users.delete')
         ->name('users.destroy');
+
+    Route::get('conductores', [ConductorController::class, 'index'])
+        ->middleware('permission:drivers.view')
+        ->name('conductores.index');
+    Route::post('conductores/{conductor}/aprobar', [ConductorController::class, 'aprobar'])
+        ->middleware('permission:drivers.approve')
+        ->name('conductores.aprobar');
+    Route::post('conductores/{conductor}/rechazar', [ConductorController::class, 'rechazar'])
+        ->middleware('permission:drivers.approve')
+        ->name('conductores.rechazar');
 
     Route::get('pedidos', [PedidoController::class, 'index'])
         ->middleware('permission:orders.view')

@@ -83,6 +83,7 @@ class RegistroApiTest extends TestCase
 
         $user = User::query()->where('email', 'conductor@example.com')->firstOrFail();
         $this->assertTrue($user->hasRole('conductor'));
+        $this->assertSame(User::STATUS_PENDING, $user->status);
 
         $conductor = Conductor::query()->where('usuario_id', $user->id)->firstOrFail();
 
@@ -103,6 +104,38 @@ class RegistroApiTest extends TestCase
         $this->archivosCreados[] = $user->foto_perfil;
         $this->archivosCreados[] = $user->cedula_foto;
         $this->archivosCreados[] = $user->firma;
+    }
+
+    public function test_un_conductor_pendiente_puede_iniciar_sesion_pero_no_usar_los_modulos_de_conductor(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'pendiente@example.com',
+            'password' => 'password',
+            'status' => User::STATUS_PENDING,
+        ]);
+        $user->syncRoles(['conductor']);
+
+        Conductor::factory()->create([
+            'usuario_id' => $user->id,
+            'estatus' => Conductor::ESTATUS_PENDIENTE,
+        ]);
+
+        $response = $this->postJson('/api/auth/login', [
+            'email' => 'pendiente@example.com',
+            'password' => 'password',
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('user.status', User::STATUS_PENDING)
+            ->assertJsonPath('user.conductor.estatus', Conductor::ESTATUS_PENDIENTE);
+
+        $this->withHeader('Authorization', 'Bearer '.$response->json('token'))
+            ->getJson('/api/viajes')
+            ->assertForbidden()
+            ->assertJsonPath(
+                'message',
+                'Tu cuenta de conductor está esperando por la aprobación del administrador.',
+            );
     }
 
     public function test_no_se_puede_registrar_sin_aceptar_los_terminos(): void

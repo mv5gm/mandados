@@ -53,7 +53,11 @@ final class RegistrarCuenta
                     'cedula' => $data['cedula'],
                     'phone' => $data['phone'] ?? null,
                     'password' => $data['password'],
-                    'status' => User::STATUS_ACTIVE,
+                    // Los conductores deben ser aprobados por un administrador
+                    // antes de poder usar su cuenta; los clientes quedan activos.
+                    'status' => ($data['role'] ?? null) === 'conductor'
+                        ? User::STATUS_PENDING
+                        : User::STATUS_ACTIVE,
                 ]);
 
                 $user->forceFill(['email_verified_at' => now()])->save();

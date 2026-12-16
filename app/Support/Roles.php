@@ -34,6 +34,22 @@ final class Roles
     }
 
     /**
+     * Indica si el perfil de conductor del usuario fue aprobado por un
+     * administrador. Un conductor pendiente no puede usar los módulos de la app.
+     */
+    public static function conductorAprobado(?User $user): bool
+    {
+        if ($user === null) {
+            return false;
+        }
+
+        return Conductor::query()
+            ->where('usuario_id', $user->id)
+            ->where('estatus', Conductor::ESTATUS_APROBADO)
+            ->exists();
+    }
+
+    /**
      * Perfil de conductor vinculado al usuario autenticado, si existe.
      */
     public static function conductorId(?User $user): ?int

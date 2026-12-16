@@ -209,6 +209,22 @@ export default function AuthenticatedLayout({ header, children }) {
                                 </li>
                             )}
 
+                            {can('drivers.view') && (
+                                <li className="nav-item">
+                                    <Link
+                                        href={route('conductores.index')}
+                                        className={`nav-link ${
+                                            isActive('conductores.*')
+                                                ? 'active'
+                                                : ''
+                                        }`}
+                                    >
+                                        <i className="nav-icon bi bi-person-badge"></i>
+                                        <p>Conductores</p>
+                                    </Link>
+                                </li>
+                            )}
+
                             {can('users.view') && (
                                 <li className="nav-item">
                                     <Link
