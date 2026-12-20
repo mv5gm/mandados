@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\MetodoPago;
+use App\Models\TipoMetodoPago;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 
@@ -20,6 +21,10 @@ class MetodosPagoSeeder extends Seeder
                     $dato['label'] => $dato['value'],
                 ]);
 
+            $configuracionTipo = TipoMetodoPago::query()
+                ->where('codigo', $tipo)
+                ->first();
+
             MetodoPago::query()->firstOrCreate(
                 [
                     'tipo' => $tipo,
@@ -27,9 +32,10 @@ class MetodosPagoSeeder extends Seeder
                 ],
                 [
                     'nombre' => $detalles['label'],
-                    'moneda' => $detalles['moneda'],
+                    'moneda' => $configuracionTipo?->moneda ?? $detalles['moneda'],
                     'conductor_id' => null,
-                    'referencia_requerida' => $detalles['referencia_requerida'],
+                    'referencia_requerida' => $configuracionTipo?->referencia_requerida
+                        ?? $detalles['referencia_requerida'],
                     'banco' => $datos->get('Banco'),
                     'titular' => $datos->get('Titular'),
                     'cedula' => $datos->get('RIF') ?? $datos->get('Cédula'),

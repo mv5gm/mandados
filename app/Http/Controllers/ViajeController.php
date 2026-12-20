@@ -5,9 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Conductor;
 use App\Models\Pedido;
 use App\Models\Viaje;
+use App\Support\ArchivosFotos;
+use App\Support\CartaAutorizacion;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -27,9 +30,9 @@ class ViajeController extends Controller
         $viajes = Viaje::query()
             ->with([
                 'conductor:id,usuario_id,placa,peso_maximo_kg',
-                'conductor.user:id,name',
-                'pedidos:id,viaje_id,code,cliente_id,estado,rango_peso,total_usd',
-                'pedidos.cliente:id,name',
+                'conductor.user:id,name,foto_perfil',
+                'pedidos:id,viaje_id,code,cliente_id,estado,rango_peso,total_usd,foto_recogida',
+                'pedidos.cliente:id,name,foto_perfil',
             ])
             ->withCount('pedidos')
             ->withSum('pedidos', 'total_usd')
@@ -63,6 +66,7 @@ class ViajeController extends Controller
                     'placa' => $viaje->conductor->placa,
                     'peso_maximo_kg' => $viaje->conductor->peso_maximo_kg,
                     'name' => $viaje->conductor->user?->name,
+                    'foto_perfil_url' => $viaje->conductor->user?->foto_perfil_url,
                 ] : null,
                 'pedidos' => $viaje->pedidos->map(fn (Pedido $pedido): array => [
                     'id' => $pedido->id,
@@ -72,6 +76,10 @@ class ViajeController extends Controller
                     'peso_kg' => $pedido->pesoEstimadoKg(),
                     'total_usd' => $pedido->total_usd,
                     'cliente' => $pedido->cliente?->name,
+                    'cliente_foto_perfil_url' => $pedido->cliente?->foto_perfil_url,
+                    'foto_recogida_url' => $pedido->foto_recogida
+                        ? ArchivosFotos::url($pedido->foto_recogida)
+                        : null,
                 ])->values(),
             ]);
 
@@ -88,17 +96,21 @@ class ViajeController extends Controller
             'viajes' => $viajes,
             'stats' => $stats,
             'conductores' => Conductor::query()
-                ->with('user:id,name')
+                ->with('user:id,name,foto_perfil')
                 ->orderBy('placa')
                 ->get(['id', 'usuario_id', 'placa', 'peso_maximo_kg']),
             'pedidosDisponibles' => Pedido::query()
-                ->with('cliente:id,name')
+                ->with('cliente:id,name,foto_perfil')
                 ->orderBy('code')
-                ->get(['id', 'code', 'cliente_id', 'viaje_id', 'rango_peso'])
+                ->get(['id', 'code', 'cliente_id', 'viaje_id', 'rango_peso', 'foto_recogida'])
                 ->map(fn (Pedido $pedido): array => [
                     'id' => $pedido->id,
                     'code' => $pedido->code,
                     'cliente' => $pedido->cliente?->name,
+                    'cliente_foto_perfil_url' => $pedido->cliente?->foto_perfil_url,
+                    'foto_recogida_url' => $pedido->foto_recogida
+                        ? ArchivosFotos::url($pedido->foto_recogida)
+                        : null,
                     'viaje_id' => $pedido->viaje_id,
                     'rango_peso' => $pedido->rango_peso,
                     'peso_kg' => $pedido->pesoEstimadoKg(),
@@ -167,11 +179,134 @@ class ViajeController extends Controller
      */
     public function destroy(Viaje $viaje): RedirectResponse
     {
-        $viaje->delete();
+        DB::transaction(function () use ($viaje): void {
+            $viaje->pedidos()->update(['viaje_id' => null]);
+            $viaje->delete();
+        });
 
         return redirect()
             ->route('viajes.index')
-            ->with('success', 'Viaje eliminado correctamente. Sus pedidos quedaron sin viaje.');
+            ->with('success', 'Viaje movido a la papelera. Sus pedidos quedaron sin viaje.');
+    }
+
+    /**
+     * Display a paginated listing of deleted trips.
+     */
+    public function trash(Request $request): Response
+    {
+        $search = $request->string('search')->trim()->toString();
+
+        $viajes = Viaje::onlyTrashed()
+            ->with([
+                'conductor:id,usuario_id,placa',
+                'conductor.user:id,name',
+            ])
+            ->withCount('pedidos')
+            ->when($search !== '', function (Builder $query) use ($search): void {
+                $query->where(function (Builder $query) use ($search): void {
+                    $query->where('code', 'like', "%{$search}%")
+                        ->orWhereHas('conductor.user', fn (Builder $query) => $query
+                            ->where('name', 'like', "%{$search}%"))
+                        ->orWhereHas('conductor', fn (Builder $query) => $query
+                            ->where('placa', 'like', "%{$search}%"));
+                });
+            })
+            ->latest('deleted_at')
+            ->paginate(10)
+            ->withQueryString()
+            ->through(fn (Viaje $viaje): array => [
+                'id' => $viaje->id,
+                'code' => $viaje->code,
+                'tipo_servicio' => $viaje->tipo_servicio,
+                'estado' => $viaje->estado,
+                'fecha_agendada' => $viaje->fecha_agendada?->toDateString(),
+                'pedidos_count' => $viaje->pedidos_count,
+                'deleted_at' => $viaje->deleted_at?->toIso8601String(),
+                'conductor' => $viaje->conductor ? [
+                    'name' => $viaje->conductor->user?->name,
+                    'placa' => $viaje->conductor->placa,
+                ] : null,
+            ]);
+
+        return Inertia::render('Viajes/Trash', [
+            'viajes' => $viajes,
+            'filters' => [
+                'search' => $search,
+            ],
+        ]);
+    }
+
+    /**
+     * Restore a soft-deleted trip.
+     */
+    public function restore(Viaje $viaje): RedirectResponse
+    {
+        $viaje->restore();
+
+        return redirect()
+            ->route('viajes.trash')
+            ->with('success', 'Viaje restaurado correctamente.');
+    }
+
+    /**
+     * Permanently delete the given trip.
+     */
+    public function forceDestroy(Viaje $viaje): RedirectResponse
+    {
+        DB::transaction(function () use ($viaje): void {
+            $viaje->pedidos()->update(['viaje_id' => null]);
+            $viaje->forceDelete();
+        });
+
+        return redirect()
+            ->route('viajes.trash')
+            ->with('success', 'Viaje eliminado permanentemente.');
+    }
+
+    /**
+     * Unlink a single order from the given trip without deleting it.
+     */
+    public function desvincularPedido(Viaje $viaje, Pedido $pedido): RedirectResponse
+    {
+        $actualizados = $viaje->pedidos()
+            ->whereKey($pedido->getKey())
+            ->update(['viaje_id' => null]);
+
+        if ($actualizados === 0) {
+            abort(404, 'El pedido no pertenece a este viaje.');
+        }
+
+        return redirect()
+            ->route('viajes.index')
+            ->with('success', "Pedido {$pedido->code} desvinculado del viaje {$viaje->code}.");
+    }
+
+    /**
+     * Unlink every order from the given trip without deleting them.
+     */
+    public function desvincularPedidos(Viaje $viaje): RedirectResponse
+    {
+        $total = $viaje->pedidos()->update(['viaje_id' => null]);
+
+        return redirect()
+            ->route('viajes.index')
+            ->with(
+                'success',
+                $total > 0
+                    ? "Se desvincularon {$total} pedido(s) del viaje {$viaje->code}."
+                    : "El viaje {$viaje->code} no tiene pedidos vinculados.",
+            );
+    }
+
+    /**
+     * Download a single PDF containing the authorization letters of every
+     * order assigned to the given trip.
+     */
+    public function cartaAutorizacion(Request $request, Viaje $viaje): HttpResponse
+    {
+        $pdf = CartaAutorizacion::generarViaje($viaje, $request);
+
+        return $pdf->download("cartas-autorizacion-{$viaje->code}.pdf");
     }
 
     /**
@@ -275,12 +410,25 @@ class ViajeController extends Controller
             return $code;
         }
 
-        $sequence = (int) Viaje::query()->max('id') + 1;
+        // Incluir viajes eliminados lógicamente: el índice único de `code`
+        // también los considera, así que no se puede reutilizar su código.
+        $sequence = 1;
+
+        $codes = Viaje::withTrashed()
+            ->where('code', 'like', 'VJE-%')
+            ->pluck('code');
+
+        foreach ($codes as $code) {
+            $number = (int) substr((string) $code, 4);
+            if ($number >= $sequence) {
+                $sequence = $number + 1;
+            }
+        }
 
         do {
             $candidate = 'VJE-'.str_pad((string) $sequence, 6, '0', STR_PAD_LEFT);
             $sequence++;
-        } while (Viaje::query()->where('code', $candidate)->exists());
+        } while (Viaje::withTrashed()->where('code', $candidate)->exists());
 
         return $candidate;
     }

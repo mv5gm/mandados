@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RegistraAuditoria;
 use Database\Factories\PagoFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
     'pedido_id',
@@ -24,13 +26,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'verificado_por',
     'verificado_el',
     'motivo_rechazo',
+    'updated_by',
+    'deleted_by',
 ])]
 class Pago extends Model
 {
     protected $table = 'pagos';
 
     /** @use HasFactory<PagoFactory> */
-    use HasFactory;
+    use HasFactory, RegistraAuditoria, SoftDeletes;
 
     public const ESTADO_PENDIENTE = 'pendiente';
 
@@ -92,6 +96,22 @@ class Pago extends Model
     public function verificadoPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'verificado_por');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function actualizadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function eliminadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'deleted_by');
     }
 
     public function isVerificado(): bool

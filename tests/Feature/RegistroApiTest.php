@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\Conductor;
 use App\Models\DireccionCliente;
 use App\Models\DocumentoConductor;
+use App\Models\MetodoPago;
+use App\Models\Pedido;
 use App\Models\User;
 use App\Support\ArchivosFotos;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -94,6 +96,22 @@ class RegistroApiTest extends TestCase
 
         $documentos = $conductor->documentos()->get();
         $this->assertCount(7, $documentos);
+
+        $metodos = MetodoPago::query()
+            ->where('conductor_id', $conductor->id)
+            ->orderBy('nombre')
+            ->get();
+
+        $this->assertCount(2, $metodos);
+        $this->assertSame(
+            ['Efectivo Bs', 'Efectivo USD'],
+            $metodos->pluck('nombre')->all(),
+        );
+        $this->assertSame(
+            [Pedido::PAYMENT_CASH_VES, Pedido::PAYMENT_CASH_USD],
+            $metodos->pluck('tipo')->all(),
+        );
+        $this->assertTrue($metodos->every(fn (MetodoPago $metodo): bool => $metodo->activo));
 
         foreach ($documentos as $documento) {
             $this->assertSame(DocumentoConductor::ESTADO_PENDIENTE, $documento->estado);

@@ -5,6 +5,8 @@ namespace App\Actions;
 use App\Models\Conductor;
 use App\Models\DireccionCliente;
 use App\Models\DocumentoConductor;
+use App\Models\MetodoPago;
+use App\Models\Pedido;
 use App\Models\User;
 use App\Support\ArchivosFotos;
 use Illuminate\Http\UploadedFile;
@@ -146,6 +148,8 @@ final class RegistrarCuenta
             'disponible' => false,
         ]);
 
+        $this->crearMetodosPagoPorDefecto($conductor);
+
         foreach ($documentos as $tipo => $archivo) {
             if (! $archivo instanceof UploadedFile) {
                 continue;
@@ -162,6 +166,37 @@ final class RegistrarCuenta
                 'tipo' => $tipo,
                 'path' => $path,
                 'estado' => DocumentoConductor::ESTADO_PENDIENTE,
+            ]);
+        }
+    }
+
+    /**
+     * Crea los métodos de pago en efectivo con los que todo conductor nuevo
+     * puede registrar cobros. Puede editarlos o desactivarlos luego.
+     */
+    private function crearMetodosPagoPorDefecto(Conductor $conductor): void
+    {
+        $metodos = [
+            [
+                'nombre' => 'Efectivo Bs',
+                'tipo' => Pedido::PAYMENT_CASH_VES,
+                'moneda' => 'VES',
+            ],
+            [
+                'nombre' => 'Efectivo USD',
+                'tipo' => Pedido::PAYMENT_CASH_USD,
+                'moneda' => 'USD',
+            ],
+        ];
+
+        foreach ($metodos as $metodo) {
+            MetodoPago::create([
+                ...$metodo,
+                'es_empresa' => false,
+                'conductor_id' => $conductor->id,
+                'referencia_requerida' => false,
+                'predeterminado' => false,
+                'activo' => true,
             ]);
         }
     }

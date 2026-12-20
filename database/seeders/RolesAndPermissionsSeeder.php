@@ -18,59 +18,75 @@ class RolesAndPermissionsSeeder extends Seeder
 
         $permissions = [
             // Usuarios y roles (admin legado)
-            'users.view',
-            'users.create',
-            'users.update',
-            'users.delete',
-            'roles.view',
-            'roles.create',
-            'roles.update',
-            'roles.delete',
+            'usuarios.ver',
+            'usuarios.crear',
+            'usuarios.editar',
+            'usuarios.eliminar',
+            'roles.ver',
+            'roles.crear',
+            'roles.editar',
+            'roles.eliminar',
 
             // Mod. Conductores
-            'drivers.view',
-            'drivers.create',
-            'drivers.update',
-            'drivers.delete',
-            'drivers.approve',
-            'drivers.suspend',
-            'drivers.payout',
+            'conductores.ver',
+            'conductores.crear',
+            'conductores.editar',
+            'conductores.eliminar',
+            'conductores.aprobar',
+            'conductores.suspender',
+            'conductores.pagar',
 
             // Mod. Clientes
-            'orders.view',
-            'orders.create',
-            'orders.update',
-            'orders.delete',
-            'orders.validate',
-            'orders.assign',
+            'pedidos.ver',
+            'pedidos.crear',
+            'pedidos.editar',
+            'pedidos.eliminar',
+            'pedidos.validar',
+            'pedidos.asignar',
 
             // Pagos
-            'payments.view',
-            'payments.verify',
-            'payments.reject',
-            'payments.refund',
+            'pagos.ver',
+            'pagos.verificar',
+            'pagos.rechazar',
+            'pagos.reembolsar',
 
             // Billeteras
-            'wallets.view',
-            'wallets.adjust',
-            'wallets.payout',
+            'billeteras.ver',
+            'billeteras.ajustar',
+            'billeteras.retirar',
 
-            // Logística: asignación y lotes
-            'batches.view',
-            'batches.assign',
+            // Logística: viajes
+            'viajes.ver',
+            'viajes.crear',
+            'viajes.editar',
+            'viajes.eliminar',
 
             // Administración y parámetros
-            'settings.view',
-            'settings.update',
-            'exchange_rates.view',
-            'exchange_rates.create',
-            'exchange_rates.update',
-            'exchange_rates.delete',
+            'configuracion.ver',
+            'configuracion.editar',
+            'tasas_cambio.ver',
+            'tasas_cambio.crear',
+            'tasas_cambio.editar',
+            'tasas_cambio.eliminar',
+
+            // Finanzas: ingresos, otros ingresos y gastos
+            'ingresos.ver',
+            'ingresos.crear',
+            'ingresos.editar',
+            'ingresos.eliminar',
+            'otros_ingresos.ver',
+            'otros_ingresos.crear',
+            'otros_ingresos.editar',
+            'otros_ingresos.eliminar',
+            'gastos.ver',
+            'gastos.crear',
+            'gastos.editar',
+            'gastos.eliminar',
 
             // Reportes y calificaciones
-            'reports.view',
-            'reports.export',
-            'ratings.view',
+            'reportes.ver',
+            'reportes.exportar',
+            'calificaciones.ver',
         ];
 
         foreach ($permissions as $permission) {
@@ -87,34 +103,64 @@ class RolesAndPermissionsSeeder extends Seeder
         // Perfiles del nuevo documento tecnico
         $clientRole = Role::findOrCreate('cliente', 'web');
         $clientRole->syncPermissions([
-            'orders.view',
-            'orders.create',
-            'orders.update',
-            'orders.delete',
-            'payments.view',
-            'payments.view',
+            'pedidos.ver',
+            'pedidos.crear',
+            'pedidos.editar',
+            'pedidos.eliminar',
+            'pagos.ver',
+            'pagos.ver',
         ]);
 
         $driverRole = Role::findOrCreate('conductor', 'web');
         $driverRole->syncPermissions([
-            'orders.view',
-            'orders.update',
-            'payments.view',
-            'wallets.view',
-            'batches.view',
+            'pedidos.ver',
+            'pedidos.editar',
+            'pagos.ver',
+            'billeteras.ver',
+            'viajes.ver',
         ]);
 
         // Colector: acceso completo a los módulos de pedidos y viajes
         $collectorRole = Role::findOrCreate('Colector', 'web');
         $collectorRole->syncPermissions([
-            'orders.view',
-            'orders.create',
-            'orders.update',
-            'orders.delete',
-            'orders.validate',
-            'orders.assign',
-            'batches.view',
-            'batches.assign',
+            'pedidos.ver',
+            'pedidos.crear',
+            'pedidos.editar',
+            'pedidos.eliminar',
+            'pedidos.validar',
+            'pedidos.asignar',
+            'viajes.ver',
+            'viajes.crear',
+            'viajes.editar',
+            'viajes.eliminar',
+        ]);
+
+        // Finanzas: gestión de ingresos, otros ingresos, gastos, pagos y reportes
+        $financeRole = Role::findOrCreate('finanzas', 'web');
+        $financeRole->syncPermissions([
+            'ingresos.ver',
+            'ingresos.crear',
+            'ingresos.editar',
+            'ingresos.eliminar',
+            'otros_ingresos.ver',
+            'otros_ingresos.crear',
+            'otros_ingresos.editar',
+            'otros_ingresos.eliminar',
+            'gastos.ver',
+            'gastos.crear',
+            'gastos.editar',
+            'gastos.eliminar',
+            'pagos.ver',
+            'pagos.verificar',
+            'pagos.rechazar',
+            'pagos.reembolsar',
+            'billeteras.ver',
+            'billeteras.ajustar',
+            'billeteras.retirar',
+            'conductores.pagar',
+            'reportes.ver',
+            'reportes.exportar',
+            'tasas_cambio.ver',
         ]);
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();

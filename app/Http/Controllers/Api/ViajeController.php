@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Conductor;
 use App\Models\HistorialEstadoPedido;
+use App\Models\MetodoPago;
 use App\Models\Pago;
 use App\Models\Pedido;
 use App\Models\Viaje;
@@ -34,7 +35,7 @@ class ViajeController extends Controller
                 'conductor.user:id,name',
                 'pedidos:id,viaje_id,code,cliente_id,estado,estado_pago,total_usd,entregado_el',
                 'pedidos.cliente:id,name,foto_perfil',
-                'pedidos.pagos:id,pedido_id,monto_usd,estado',
+                'pedidos.pagos:id,pedido_id,metodo,moneda,monto,monto_usd,referencia,estado,motivo_rechazo,created_at,verificado_el',
             ])
             ->withCount('pedidos')
             ->withSum('pedidos', 'total_usd')
@@ -446,9 +447,9 @@ class ViajeController extends Controller
             'Solo el conductor asignado puede agregar pedidos a este viaje.',
         );
 
-        if ($viaje->estado !== Viaje::ESTADO_ABIERTO) {
+        if (! in_array($viaje->estado, [Viaje::ESTADO_ABIERTO, Viaje::ESTADO_EN_PROGRESO], true)) {
             throw ValidationException::withMessages([
-                'viaje' => 'El viaje debe estar abierto para agregar pedidos.',
+                'viaje' => 'El viaje debe estar abierto o en progreso para agregar pedidos.',
             ]);
         }
     }
@@ -618,17 +619,25 @@ class ViajeController extends Controller
             return $code;
         }
 
-        $lastCode = Viaje::query()
-            ->where('code', 'like', 'VJE-%')
-            ->orderByDesc('id')
-            ->value('code');
+        // Incluir viajes eliminados lógicamente: el índice único de `code`
+        // también los considera, así que no se puede reutilizar su código.
+        $sequence = 1;
 
-        $sequence = $lastCode ? (int) substr($lastCode, 4) + 1 : 1;
+        $codes = Viaje::withTrashed()
+            ->where('code', 'like', 'VJE-%')
+            ->pluck('code');
+
+        foreach ($codes as $code) {
+            $number = (int) substr((string) $code, 4);
+            if ($number >= $sequence) {
+                $sequence = $number + 1;
+            }
+        }
 
         do {
             $candidate = 'VJE-'.str_pad((string) $sequence, 6, '0', STR_PAD_LEFT);
             $sequence++;
-        } while (Viaje::query()->where('code', $candidate)->exists());
+        } while (Viaje::withTrashed()->where('code', $candidate)->exists());
 
         return $candidate;
     }
@@ -670,12 +679,12 @@ class ViajeController extends Controller
             'conductor.user:id,name',
             'pedidos:id,viaje_id,code,cliente_id,estado,estado_pago,total_usd,entregado_el',
             'pedidos.cliente:id,name,foto_perfil',
-            'pedidos.pagos:id,pedido_id,monto_usd,estado',
+            'pedidos.pagos:id,pedido_id,metodo,moneda,monto,monto_usd,referencia,estado,motivo_rechazo,created_at,verificado_el',
         ]);
 
         $puedeRegistrarEntrega = $conductorId !== null
             && $conductorId === (int) $viaje->conductor_id
-            && $viaje->estado === Viaje::ESTADO_ABIERTO;
+            && in_array($viaje->estado, [Viaje::ESTADO_ABIERTO, Viaje::ESTADO_EN_PROGRESO], true);
 
         $pedidos = $viaje->pedidos;
         $totalUsd = $viaje->pedidos_sum_total_usd;
@@ -683,6 +692,21 @@ class ViajeController extends Controller
         if ($totalUsd === null) {
             $totalUsd = round((float) $pedidos->sum(fn (Pedido $pedido): float => (float) $pedido->total_usd), 2);
         }
+
+        $todosListos = $pedidos->isNotEmpty() && $pedidos->every(function (Pedido $pedido): bool {
+            $pagos = $pedido->pagos->filter(
+                fn (Pago $pago): bool => ! in_array($pago->estado, [
+                    Pago::ESTADO_RECHAZADO,
+                    Pago::ESTADO_REEMBOLSADO,
+                ], true),
+            );
+            $pagado = round($pagos->sum(fn (Pago $pago): float => (float) $pago->monto_usd), 2);
+            $saldo = round(max(0, (float) $pedido->total_usd - $pagado), 2);
+
+            return $pedido->estado === Pedido::STATUS_DELIVERED
+                && $saldo <= 0.01
+                && $pedido->estado_pago === Pedido::PAYMENT_VERIFIED;
+        });
 
         return [
             'id' => $viaje->id,
@@ -700,6 +724,8 @@ class ViajeController extends Controller
             'asignado_el' => $viaje->asignado_el?->toIso8601String(),
             'completado_el' => $viaje->completado_el?->toIso8601String(),
             'puede_registrar_entrega' => $puedeRegistrarEntrega,
+            'puede_completar' => $todosListos
+                && ! in_array($viaje->estado, [Viaje::ESTADO_COMPLETADO, Viaje::ESTADO_CANCELADO], true),
             'pedidos_count' => $viaje->pedidos_count ?? $pedidos->count(),
             'total_usd' => $totalUsd,
             'pedidos' => $pedidos->map(function (Pedido $pedido) use ($puedeRegistrarEntrega): array {
@@ -724,9 +750,31 @@ class ViajeController extends Controller
                     'pagos_count' => $pagos->count(),
                     'total_pagado_usd' => number_format($pagado, 2, '.', ''),
                     'saldo_usd' => number_format($saldo, 2, '.', ''),
+                    'pagos' => $pagos
+                        ->sortByDesc('id')
+                        ->values()
+                        ->map(fn (Pago $pago): array => [
+                            'id' => $pago->id,
+                            'metodo' => $pago->metodo,
+                            'metodo_label' => MetodoPago::nombrePorTipo($pago->metodo),
+                            'moneda' => $pago->moneda,
+                            'monto' => number_format((float) $pago->monto, 2, '.', ''),
+                            'monto_usd' => number_format((float) $pago->monto_usd, 2, '.', ''),
+                            'referencia' => $pago->referencia,
+                            'estado' => $pago->estado,
+                            'estado_label' => Pago::ESTADOS[$pago->estado] ?? $pago->estado,
+                            'motivo_rechazo' => $pago->motivo_rechazo,
+                            'created_at' => $pago->created_at?->toIso8601String(),
+                            'verificado_el' => $pago->verificado_el?->toIso8601String(),
+                        ])
+                        ->all(),
                     'puede_entregar' => $puedeRegistrarEntrega
                         && $pedido->estado !== Pedido::STATUS_CANCELLED
-                        && ($pedido->estado !== Pedido::STATUS_DELIVERED || $saldo > 0.01),
+                        && ! (
+                            $pedido->estado === Pedido::STATUS_DELIVERED
+                            && $saldo <= 0.01
+                            && $pedido->estado_pago === Pedido::PAYMENT_VERIFIED
+                        ),
                 ];
             })->values()->all(),
             'created_at' => $viaje->created_at?->toIso8601String(),

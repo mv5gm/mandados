@@ -10,7 +10,7 @@ import Pagination from '@/Components/Pagination';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
 import TextInput from '@/Components/TextInput';
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 const SERVICE_TYPES = {
@@ -133,6 +133,21 @@ export default function Index({
         opcionesMetodoPago.push({
             value: editingOrder.metodo_pago,
             label: `${editingOrder.metodo_pago} (inactivo)`,
+        });
+    }
+
+    const opcionesCliente = [...clients];
+
+    if (
+        editingOrder?.cliente_id &&
+        !opcionesCliente.some(
+            (client) => String(client.id) === String(editingOrder.cliente_id),
+        )
+    ) {
+        opcionesCliente.push({
+            id: editingOrder.cliente_id,
+            name: editingOrder.cliente?.name ?? 'Cliente actual',
+            email: editingOrder.cliente?.email ?? '',
         });
     }
 
@@ -297,12 +312,21 @@ export default function Index({
                         </p>
                     </div>
 
-                    {can('orders.create') && (
-                        <PrimaryButton onClick={openCreateModal}>
-                            <i className="bi bi-plus-lg me-2"></i>
-                            Nuevo pedido
-                        </PrimaryButton>
-                    )}
+                    <div className="d-flex gap-2">
+                        <Link
+                            href={route('orders.trash')}
+                            className="btn btn-outline-secondary"
+                        >
+                            <i className="bi bi-trash3 me-2"></i>
+                            Papelera
+                        </Link>
+                        {can('pedidos.crear') && (
+                            <PrimaryButton onClick={openCreateModal}>
+                                <i className="bi bi-plus-lg me-2"></i>
+                                Nuevo pedido
+                            </PrimaryButton>
+                        )}
+                    </div>
                 </div>
             }
         >
@@ -532,7 +556,7 @@ export default function Index({
                                         </td>
                                         <td className="text-end pe-3 table-actions">
                                             <div className="d-inline-flex gap-1">
-                                                {can('orders.update') && (
+                                                {can('pedidos.editar') && (
                                                     <button
                                                         type="button"
                                                         className="btn btn-sm btn-outline-primary"
@@ -545,7 +569,33 @@ export default function Index({
                                                     </button>
                                                 )}
 
-                                                {can('orders.delete') && (
+                                                {order.viaje?.conductor ? (
+                                                    <a
+                                                        href={route(
+                                                            'orders.carta-autorizacion',
+                                                            order.id,
+                                                        )}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="btn btn-sm btn-outline-secondary"
+                                                        title="Carta de autorización de retiro de encomienda"
+                                                    >
+                                                        <i className="bi bi-file-earmark-pdf me-1"></i>
+                                                        Carta
+                                                    </a>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-sm btn-outline-secondary"
+                                                        disabled
+                                                        title="Asigne un conductor al pedido para generar la carta de autorización."
+                                                    >
+                                                        <i className="bi bi-file-earmark-pdf me-1"></i>
+                                                        Carta
+                                                    </button>
+                                                )}
+
+                                                {can('pedidos.eliminar') && (
                                                     <button
                                                         type="button"
                                                         className="btn btn-sm btn-outline-danger"
@@ -634,7 +684,7 @@ export default function Index({
                                     }
                                 >
                                     <option value="">Selecciona un cliente</option>
-                                    {clients.map((client) => (
+                                    {opcionesCliente.map((client) => (
                                         <option
                                             key={client.id}
                                             value={client.id}

@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RegistraAuditoria;
 use Database\Factories\ViajeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
     'code',
@@ -18,13 +20,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'hora_corte',
     'asignado_el',
     'completado_el',
+    'created_by',
+    'updated_by',
+    'deleted_by',
 ])]
 class Viaje extends Model
 {
     protected $table = 'viajes';
 
     /** @use HasFactory<ViajeFactory> */
-    use HasFactory;
+    use HasFactory, RegistraAuditoria, SoftDeletes;
 
     public const ESTADO_ABIERTO = 'abierto';
 
@@ -57,6 +62,30 @@ class Viaje extends Model
     public function conductor(): BelongsTo
     {
         return $this->belongsTo(Conductor::class, 'conductor_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function creadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function actualizadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function eliminadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'deleted_by');
     }
 
     /**

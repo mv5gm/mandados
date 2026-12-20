@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\MetodoPago;
 use App\Models\Pago;
 use App\Models\Pedido;
 use App\Models\TasaCambio;
@@ -145,7 +146,7 @@ class IngresoController extends Controller
     {
         return $request->validate([
             'pedido_id' => ['required', 'integer', 'exists:pedidos,id'],
-            'metodo' => ['required', 'string', Rule::in(array_keys(MetodosPagoEmpresa::todos()))],
+            'metodo' => ['required', 'string', Rule::in(array_keys(MetodoPago::tipos()))],
             'monto' => ['required', 'numeric', 'min:0.01'],
             'tasa' => ['nullable', 'numeric', 'min:0.0001'],
             'referencia' => ['nullable', 'string', 'max:60'],
@@ -163,6 +164,15 @@ class IngresoController extends Controller
     private function save(array $validated, Request $request, ?Pago $pago = null): Pago
     {
         $metodo = MetodosPagoEmpresa::todos()[$validated['metodo']] ?? null;
+
+        if ($metodo === null && $validated['metodo'] === MetodoPago::TIPO_PAGO_MOVIL) {
+            $metodo = [
+                'label' => MetodoPago::nombrePorTipo(MetodoPago::TIPO_PAGO_MOVIL),
+                'moneda' => 'VES',
+                'referencia_requerida' => false,
+                'datos' => [],
+            ];
+        }
 
         if ($metodo === null) {
             throw ValidationException::withMessages([
@@ -321,7 +331,7 @@ class IngresoController extends Controller
             'pedido_code' => $pago->pedido?->code,
             'cliente' => $pago->cliente?->name ?? $pago->pedido?->cliente?->name,
             'metodo' => $pago->metodo,
-            'metodo_label' => $metodo['label'] ?? $pago->metodo,
+            'metodo_label' => $metodo['label'] ?? MetodoPago::nombrePorTipo($pago->metodo),
             'moneda' => $pago->moneda,
             'monto' => (float) $pago->monto,
             'tasa' => $pago->tasa === null ? null : (float) $pago->tasa,

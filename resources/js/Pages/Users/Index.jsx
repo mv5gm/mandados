@@ -168,7 +168,7 @@ export default function Index({ users, roles, filters }) {
                         </p>
                     </div>
 
-                    {can('users.create') && (
+                    {can('usuarios.crear') && (
                         <PrimaryButton onClick={openCreateModal}>
                             <i className="bi bi-plus-lg me-2"></i>
                             Nuevo usuario
@@ -302,7 +302,7 @@ export default function Index({ users, roles, filters }) {
                                         </td>
                                         <td className="text-end pe-3 table-actions">
                                             <div className="d-inline-flex gap-1">
-                                                {can('users.update') && (
+                                                {can('usuarios.editar') && (
                                                     <button
                                                         type="button"
                                                         className="btn btn-sm btn-outline-primary"
@@ -315,7 +315,7 @@ export default function Index({ users, roles, filters }) {
                                                     </button>
                                                 )}
 
-                                                {can('users.delete') &&
+                                                {can('usuarios.eliminar') &&
                                                     user.id !==
                                                         auth.user.id && (
                                                         <button

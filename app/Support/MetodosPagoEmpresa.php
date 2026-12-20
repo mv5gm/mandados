@@ -87,6 +87,7 @@ final class MetodosPagoEmpresa
     private static function catalogo(bool $soloActivos): array
     {
         $query = MetodoPago::query()
+            ->with('tipoMetodoPago')
             ->empresa()
             ->orderBy('id');
 

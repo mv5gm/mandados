@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RegistraAuditoria;
 use Database\Factories\PedidoFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
     'code',
@@ -55,6 +57,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'cancelado_el',
     'motivo_cancelacion',
     'notas',
+    'updated_by',
+    'deleted_by',
 ])]
 #[Hidden(['pin_entrega'])]
 class Pedido extends Model
@@ -62,7 +66,7 @@ class Pedido extends Model
     protected $table = 'pedidos';
 
     /** @use HasFactory<PedidoFactory> */
-    use HasFactory;
+    use HasFactory, RegistraAuditoria, SoftDeletes;
 
     public const SERVICE_TYPE_STANDARD = 'estándar';
 
@@ -131,6 +135,8 @@ class Pedido extends Model
 
     public const PAYMENT_WALLY = 'wally';
 
+    public const PAYMENT_PAYPAL = 'paypal';
+
     public const PAYMENT_PENDING = 'pendiente';
 
     public const PAYMENT_SUBMITTED = 'enviado';
@@ -189,6 +195,22 @@ class Pedido extends Model
     }
 
     /**
+     * @return BelongsTo<User, $this>
+     */
+    public function actualizadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function eliminadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'deleted_by');
+    }
+
+    /**
      * @return BelongsTo<Viaje, $this>
      */
     public function viaje(): BelongsTo
@@ -226,5 +248,13 @@ class Pedido extends Model
     public function calificacion(): HasOne
     {
         return $this->hasOne(CalificacionPedido::class, 'pedido_id');
+    }
+
+    /**
+     * @return HasMany<MensajePedido, $this>
+     */
+    public function mensajes(): HasMany
+    {
+        return $this->hasMany(MensajePedido::class, 'pedido_id');
     }
 }

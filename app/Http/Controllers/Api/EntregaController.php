@@ -4,14 +4,13 @@ namespace App\Http\Controllers\Api;
 
 use App\Actions\RegistrarEntregaPedido;
 use App\Http\Controllers\Controller;
+use App\Models\MetodoPago;
 use App\Models\Pedido;
 use App\Models\TasaCambio;
 use App\Models\Viaje;
-use App\Support\MetodosPagoEmpresa;
 use App\Support\Roles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class EntregaController extends Controller
@@ -19,20 +18,41 @@ class EntregaController extends Controller
     public function __construct(private readonly RegistrarEntregaPedido $registrar) {}
 
     /**
-     * Métodos de pago de la empresa y tasa vigente para el viaje del conductor.
+     * Métodos de pago activos del conductor asignado y tasa vigente.
      */
     public function options(Request $request, Viaje $viaje): JsonResponse
     {
         $this->ensureAssignedConductor($request, $viaje);
 
+        $metodos = MetodoPago::query()
+            ->with('tipoMetodoPago')
+            ->where('es_empresa', false)
+            ->where('conductor_id', $viaje->conductor_id)
+            ->activo()
+            ->orderByDesc('predeterminado')
+            ->orderBy('nombre')
+            ->get()
+            ->map(fn (MetodoPago $metodo): array => [
+                'value' => (string) $metodo->id,
+                'id' => $metodo->id,
+                'label' => $metodo->nombre,
+                'tipo' => $metodo->tipo,
+                'moneda' => $metodo->moneda,
+                'referencia_requerida' => (bool) $metodo->referencia_requerida,
+                'datos' => $metodo->datosDePago(),
+            ])
+            ->values()
+            ->all();
+
         return response()->json([
-            'metodos' => MetodosPagoEmpresa::opciones(),
+            'metodos' => $metodos,
             'tasa_cambio' => TasaCambio::actual('USD')?->tasa,
         ]);
     }
 
     /**
-     * Marca un pedido como entregado y registra uno o varios pagos.
+     * Marca un pedido como entregado. El pago se registra por separado con el
+     * endpoint de pagos del pedido.
      */
     public function store(Request $request, Viaje $viaje, Pedido $pedido): JsonResponse
     {
@@ -45,36 +65,10 @@ class EntregaController extends Controller
             'El pedido no pertenece a este viaje.',
         );
 
-        $validated = $request->validate([
-            'marcar_entregado' => ['required', 'boolean'],
-            'pagos' => ['present', 'array', 'max:10'],
-            'pagos.*.metodo' => ['required', 'string', Rule::in(array_keys(MetodosPagoEmpresa::all()))],
-            'pagos.*.monto' => ['required', 'numeric', 'min:0.01', 'max:1000000000'],
-            'pagos.*.referencia' => ['nullable', 'string', 'max:60'],
-            'pagos.*.banco' => ['nullable', 'string', 'max:60'],
-            'pagos.*.telefono_pagante' => ['nullable', 'string', 'max:30'],
-        ], [
-            'required' => 'Este campo es obligatorio.',
-            'boolean' => 'Indica si el pedido fue entregado.',
-            'present' => 'Debes enviar la lista de pagos.',
-            'array' => 'La lista de pagos no es válida.',
-            'max' => 'El valor excede el máximo permitido.',
-            'in' => 'Selecciona un método de pago de la empresa.',
-            'numeric' => 'Ingresa un monto válido.',
-            'min' => 'El monto debe ser mayor que cero.',
-            'string' => 'El valor no es válido.',
-        ]);
-
-        $resultado = $this->registrar->handle(
-            $viaje,
-            $pedido,
-            $request->user(),
-            $validated['pagos'],
-            (bool) $validated['marcar_entregado'],
-        );
+        $resultado = $this->registrar->handle($viaje, $pedido, $request->user());
 
         return response()->json([
-            'message' => 'Entrega y pagos registrados correctamente.',
+            'message' => 'Entrega registrada correctamente.',
             ...$resultado,
         ]);
     }
@@ -97,9 +91,9 @@ class EntregaController extends Controller
 
     private function ensureOpenViaje(Viaje $viaje): void
     {
-        if ($viaje->estado !== Viaje::ESTADO_ABIERTO) {
+        if (! in_array($viaje->estado, [Viaje::ESTADO_ABIERTO, Viaje::ESTADO_EN_PROGRESO], true)) {
             throw ValidationException::withMessages([
-                'viaje' => 'El viaje debe estar abierto para registrar entregas.',
+                'viaje' => 'El viaje debe estar abierto o en progreso para registrar entregas.',
             ]);
         }
     }

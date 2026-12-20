@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Pedido;
 use App\Models\User;
 use App\Models\Viaje;
+use App\Support\CartaAutorizacion;
 use App\Support\MetodosPagoEmpresa;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -93,6 +95,7 @@ class PedidoController extends Controller
             'orders' => $orders,
             'stats' => $stats,
             'clients' => User::query()
+                ->role('cliente')
                 ->orderBy('name')
                 ->get(['id', 'name', 'email']),
             'viajes' => Viaje::query()
@@ -162,7 +165,87 @@ class PedidoController extends Controller
 
         return redirect()
             ->route('orders.index')
-            ->with('success', 'Pedido eliminado correctamente.');
+            ->with('success', 'Pedido movido a la papelera correctamente.');
+    }
+
+    /**
+     * Display a paginated listing of deleted orders.
+     */
+    public function trash(Request $request): Response
+    {
+        $search = $request->string('search')->trim()->toString();
+
+        $orders = Pedido::onlyTrashed()
+            ->with([
+                'cliente:id,name,email',
+                'viaje' => fn ($query) => $query->withTrashed()->select(['id', 'code']),
+            ])
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($query) use ($search): void {
+                    $query->where('code', 'like', "%{$search}%")
+                        ->orWhere('tracking_mrw', 'like', "%{$search}%")
+                        ->orWhere('remitente', 'like', "%{$search}%")
+                        ->orWhere('sector_entrega', 'like', "%{$search}%");
+                });
+            })
+            ->latest('deleted_at')
+            ->paginate(10)
+            ->withQueryString()
+            ->through(fn (Pedido $order): array => [
+                'id' => $order->id,
+                'code' => $order->code,
+                'tracking_mrw' => $order->tracking_mrw,
+                'remitente' => $order->remitente,
+                'sector_entrega' => $order->sector_entrega,
+                'tipo_servicio' => $order->tipo_servicio,
+                'estado' => $order->estado,
+                'total_usd' => $order->total_usd,
+                'deleted_at' => $order->deleted_at?->toIso8601String(),
+                'cliente' => $order->cliente?->only(['id', 'name', 'email']),
+                'viaje' => $order->viaje?->only(['id', 'code']),
+            ]);
+
+        return Inertia::render('Pedidos/Trash', [
+            'orders' => $orders,
+            'filters' => [
+                'search' => $search,
+            ],
+        ]);
+    }
+
+    /**
+     * Restore a soft-deleted order.
+     */
+    public function restore(Pedido $order): RedirectResponse
+    {
+        $order->restore();
+
+        return redirect()
+            ->route('orders.trash')
+            ->with('success', 'Pedido restaurado correctamente.');
+    }
+
+    /**
+     * Permanently delete the given order.
+     */
+    public function forceDestroy(Pedido $order): RedirectResponse
+    {
+        $order->forceDelete();
+
+        return redirect()
+            ->route('orders.trash')
+            ->with('success', 'Pedido eliminado permanentemente.');
+    }
+
+    /**
+     * Download the authorization letter that allows the assigned driver to
+     * collect the order from an MRW agency on behalf of the client.
+     */
+    public function cartaAutorizacion(Request $request, Pedido $order): HttpResponse
+    {
+        $pdf = CartaAutorizacion::generar($order, $request);
+
+        return $pdf->download("carta-autorizacion-{$order->code}.pdf");
     }
 
     /**
@@ -243,12 +326,25 @@ class PedidoController extends Controller
             return $code;
         }
 
-        $sequence = (int) Pedido::query()->max('id') + 1;
+        // Incluir pedidos eliminados lógicamente: el índice único de `code`
+        // también los considera, así que no se puede reutilizar su código.
+        $sequence = 1;
+
+        $codes = Pedido::withTrashed()
+            ->where('code', 'like', 'MND-%')
+            ->pluck('code');
+
+        foreach ($codes as $code) {
+            $number = (int) substr((string) $code, 4);
+            if ($number >= $sequence) {
+                $sequence = $number + 1;
+            }
+        }
 
         do {
             $candidate = 'MND-'.str_pad((string) $sequence, 6, '0', STR_PAD_LEFT);
             $sequence++;
-        } while (Pedido::query()->where('code', $candidate)->exists());
+        } while (Pedido::withTrashed()->where('code', $candidate)->exists());
 
         return $candidate;
     }

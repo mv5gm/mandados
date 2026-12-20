@@ -6,6 +6,8 @@ use App\Actions\SanitizarImagen;
 use App\Http\Controllers\Controller;
 use App\Models\Ajuste;
 use App\Models\DocumentoPedido;
+use App\Models\MetodoPago;
+use App\Models\Pago;
 use App\Models\Pedido;
 use App\Models\TasaCambio;
 use App\Models\User;
@@ -15,6 +17,7 @@ use App\Support\Roles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class PedidoController extends Controller
 {
@@ -34,7 +37,12 @@ class PedidoController extends Controller
         }
 
         $pedidos = $query
-            ->with(['cliente:id,name,email', 'viaje:id,code'])
+            ->with([
+                'cliente:id,name,email',
+                'viaje:id,code,conductor_id',
+                'viaje.conductor:id,usuario_id',
+                'viaje.conductor.user:id,name',
+            ])
             ->latest('id')
             ->get()
             ->map(fn (Pedido $pedido): array => $this->payload($pedido));
@@ -216,6 +224,13 @@ class PedidoController extends Controller
             403,
             'No se puede eliminar un pedido cuando el conductor lo ha recogido.',
         );
+
+        if ($pedido->pagos()->exists()) {
+            throw ValidationException::withMessages([
+                'pedido' => 'No se puede eliminar un pedido si ya tiene pagos registrados.',
+            ]);
+        }
+
         $pedido->delete();
 
         return response()->json(['message' => 'Pedido eliminado correctamente.']);
@@ -351,6 +366,8 @@ class PedidoController extends Controller
             'sector_entrega' => ['required', 'string', 'max:120'],
             'calle_entrega' => ['nullable', 'string', 'max:160'],
             'referencia_entrega' => ['nullable', 'string', 'max:1000'],
+            'lat_entrega' => ['nullable', 'numeric', 'between:-90,90'],
+            'lon_entrega' => ['nullable', 'numeric', 'between:-180,180'],
             'fecha_recogida_agendada' => ['nullable', 'date_format:Y-m-d'],
             'metodo_pago' => ['nullable', Rule::in(array_keys(MetodosPagoEmpresa::all()))],
             'notas' => ['nullable', 'string', 'max:2000'],
@@ -392,17 +409,25 @@ class PedidoController extends Controller
 
     private function resolveCode(): string
     {
-        $lastCode = Pedido::query()
-            ->where('code', 'like', 'MND-%')
-            ->orderByDesc('id')
-            ->value('code');
+        // Incluir pedidos eliminados lógicamente: el índice único de `code`
+        // también los considera, así que no se puede reutilizar su código.
+        $sequence = 1;
 
-        $sequence = $lastCode ? (int) substr($lastCode, 4) + 1 : 1;
+        $codes = Pedido::withTrashed()
+            ->where('code', 'like', 'MND-%')
+            ->pluck('code');
+
+        foreach ($codes as $code) {
+            $number = (int) substr((string) $code, 4);
+            if ($number >= $sequence) {
+                $sequence = $number + 1;
+            }
+        }
 
         do {
             $candidate = 'MND-'.str_pad((string) $sequence, 6, '0', STR_PAD_LEFT);
             $sequence++;
-        } while (Pedido::query()->where('code', $candidate)->exists());
+        } while (Pedido::withTrashed()->where('code', $candidate)->exists());
 
         return $candidate;
     }
@@ -441,7 +466,14 @@ class PedidoController extends Controller
      */
     private function payload(Pedido $pedido): array
     {
-        $pedido->loadMissing(['cliente:id,name,email', 'viaje:id,code', 'documentos:id,pedido_id,tipo,path,created_at']);
+        $pedido->loadMissing([
+            'cliente:id,name,email',
+            'viaje:id,code,conductor_id',
+            'viaje.conductor:id,usuario_id',
+            'viaje.conductor.user:id,name',
+            'documentos:id,pedido_id,tipo,path,created_at',
+            'pagos',
+        ]);
 
         $fotos = $pedido->documentos
             ->where('tipo', 'foto_pedido')
@@ -451,6 +483,37 @@ class PedidoController extends Controller
                 'url' => $doc->urlPublica() ?? '',
             ])->all();
 
+        $user = request()->user();
+        $pagos = $pedido->pagos->sortByDesc('id')->values();
+        $pagado = round((float) $pagos
+            ->filter(fn (Pago $pago): bool => ! in_array($pago->estado, [
+                Pago::ESTADO_RECHAZADO,
+                Pago::ESTADO_REEMBOLSADO,
+            ], true))
+            ->sum(fn (Pago $pago): float => (float) $pago->monto_usd), 2);
+        $saldo = round(max(0, (float) $pedido->total_usd - $pagado), 2);
+        $conductorId = $pedido->viaje?->conductor_id;
+        $conductorNombre = $pedido->viaje?->conductor?->user?->name;
+        $esConductorAsignado = $user !== null
+            && Roles::isConductor($user)
+            && $conductorId !== null
+            && Roles::conductorId($user) === (int) $conductorId;
+        $esClienteDueno = $user !== null
+            && ! Roles::isColector($user)
+            && ! Roles::isConductor($user)
+            && (int) $pedido->cliente_id === (int) $user->id;
+        $puedeRegistrarPago = ($esClienteDueno || $esConductorAsignado)
+            && $pedido->estado !== Pedido::STATUS_CANCELLED
+            && $conductorId !== null
+            && $saldo > 0.01;
+        $puedeConfirmarPago = $esConductorAsignado
+            && $pagos->contains(
+                fn (Pago $pago): bool => in_array($pago->estado, [
+                    Pago::ESTADO_PENDIENTE,
+                    Pago::ESTADO_ENVIADO,
+                ], true),
+            );
+
         return [
             'id' => $pedido->id,
             'code' => $pedido->code,
@@ -459,6 +522,8 @@ class PedidoController extends Controller
             'cliente_email' => $pedido->cliente?->email,
             'viaje_id' => $pedido->viaje_id,
             'viaje_code' => $pedido->viaje?->code,
+            'conductor_id' => $conductorId,
+            'conductor_nombre' => $conductorNombre,
             'tipo_servicio' => $pedido->tipo_servicio === Pedido::SERVICE_TYPE_STANDARD
                 ? 'estandar'
                 : $pedido->tipo_servicio,
@@ -476,9 +541,33 @@ class PedidoController extends Controller
             'sector_entrega' => $pedido->sector_entrega,
             'calle_entrega' => $pedido->calle_entrega,
             'referencia_entrega' => $pedido->referencia_entrega,
+            'lat_entrega' => $pedido->lat_entrega,
+            'lon_entrega' => $pedido->lon_entrega,
             'fecha_recogida_agendada' => $pedido->fecha_recogida_agendada?->toDateString(),
             'metodo_pago' => $pedido->metodo_pago,
             'estado_pago' => $pedido->estado_pago,
+            'total_pagado_usd' => number_format($pagado, 2, '.', ''),
+            'saldo_usd' => number_format($saldo, 2, '.', ''),
+            'puede_pagar' => $esClienteDueno
+                && $pedido->estado !== Pedido::STATUS_CANCELLED
+                && $conductorId !== null
+                && $saldo > 0.01,
+            'puede_registrar_pago' => $puedeRegistrarPago,
+            'puede_confirmar_pago' => $puedeConfirmarPago,
+            'pagos' => $pagos->map(fn (Pago $pago): array => [
+                'id' => $pago->id,
+                'metodo' => $pago->metodo,
+                'metodo_label' => MetodoPago::nombrePorTipo($pago->metodo),
+                'moneda' => $pago->moneda,
+                'monto' => number_format((float) $pago->monto, 2, '.', ''),
+                'monto_usd' => number_format((float) $pago->monto_usd, 2, '.', ''),
+                'referencia' => $pago->referencia,
+                'estado' => $pago->estado,
+                'estado_label' => Pago::ESTADOS[$pago->estado] ?? $pago->estado,
+                'motivo_rechazo' => $pago->motivo_rechazo,
+                'created_at' => $pago->created_at?->toIso8601String(),
+                'verificado_el' => $pago->verificado_el?->toIso8601String(),
+            ])->all(),
             'notas' => $pedido->notas,
             'fotos' => $fotos,
             'tarifa_base_usd' => $pedido->tarifa_base_usd,

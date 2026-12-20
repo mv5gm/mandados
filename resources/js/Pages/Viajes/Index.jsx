@@ -6,7 +6,8 @@ import Pagination from '@/Components/Pagination';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
 import TextInput from '@/Components/TextInput';
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import UserAvatar from '@/Components/UserAvatar';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 const SERVICE_TYPES = {
@@ -57,6 +58,31 @@ const emptyForm = {
     hora_corte: '',
     pedidos: [],
 };
+
+const thumbStyle = { width: 50, height: 50, objectFit: 'cover' };
+
+function PedidoThumb({ url, code }) {
+    if (url) {
+        return (
+            <img
+                src={url}
+                alt={`Imagen del pedido ${code}`}
+                className="rounded border flex-shrink-0"
+                style={thumbStyle}
+            />
+        );
+    }
+
+    return (
+        <span
+            className="rounded border bg-light text-secondary d-inline-flex align-items-center justify-content-center flex-shrink-0"
+            style={thumbStyle}
+            aria-hidden="true"
+        >
+            <i className="bi bi-box-seam"></i>
+        </span>
+    );
+}
 
 export default function Index({
     viajes,
@@ -153,6 +179,42 @@ export default function Index({
         }
     };
 
+    const desvincularPedido = (viaje, pedido) => {
+        if (
+            window.confirm(
+                `¿Desvincular el pedido "${pedido.code}" del viaje "${viaje.code}"? El pedido quedará sin viaje.`,
+            )
+        ) {
+            router.post(
+                route('viajes.desvincular-pedido', [viaje.id, pedido.id]),
+                {},
+                {
+                    preserveScroll: true,
+                    onSuccess: () => setDetailViaje(null),
+                },
+            );
+        }
+    };
+
+    const pedidosDisponiblesParaViaje = pedidosDisponibles.filter(
+        (pedido) =>
+            !pedido.viaje_id || pedido.viaje_id === editingViaje?.id,
+    );
+
+    const togglePedido = (pedidoId) => {
+        const seleccionados = form.data.pedidos.map(String);
+        const yaSeleccionado = seleccionados.includes(String(pedidoId));
+
+        form.setData(
+            'pedidos',
+            yaSeleccionado
+                ? form.data.pedidos.filter(
+                      (id) => String(id) !== String(pedidoId),
+                  )
+                : [...form.data.pedidos, pedidoId],
+        );
+    };
+
     const formatDate = (value) =>
         value ? new Date(`${value}T00:00:00`).toLocaleDateString('es-ES') : '—';
 
@@ -206,12 +268,21 @@ export default function Index({
                         </p>
                     </div>
 
-                    {can('batches.assign') && (
-                        <PrimaryButton onClick={openCreateModal}>
-                            <i className="bi bi-plus-lg me-2"></i>
-                            Nuevo viaje
-                        </PrimaryButton>
-                    )}
+                    <div className="d-flex gap-2">
+                        <Link
+                            href={route('viajes.trash')}
+                            className="btn btn-outline-secondary"
+                        >
+                            <i className="bi bi-trash3 me-2"></i>
+                            Papelera
+                        </Link>
+                        {can('viajes.crear') && (
+                            <PrimaryButton onClick={openCreateModal}>
+                                <i className="bi bi-plus-lg me-2"></i>
+                                Nuevo viaje
+                            </PrimaryButton>
+                        )}
+                    </div>
                 </div>
             }
         >
@@ -349,7 +420,17 @@ export default function Index({
                                         </td>
                                         <td>
                                             {viaje.conductor ? (
-                                                <>
+                                                <div className="d-flex flex-column align-items-start gap-1">
+                                                    <UserAvatar
+                                                        user={{
+                                                            name: viaje.conductor
+                                                                .name,
+                                                            foto_perfil_url:
+                                                                viaje.conductor
+                                                                    .foto_perfil_url,
+                                                        }}
+                                                        style={thumbStyle}
+                                                    />
                                                     <div className="fw-semibold">
                                                         {viaje.conductor.name ??
                                                             'Conductor'}
@@ -357,7 +438,7 @@ export default function Index({
                                                     <div className="small text-secondary">
                                                         {viaje.conductor.placa}
                                                     </div>
-                                                </>
+                                                </div>
                                             ) : (
                                                 <span className="badge text-bg-light border">
                                                     Sin conductor
@@ -403,6 +484,32 @@ export default function Index({
                                         </td>
                                         <td className="text-end pe-3 table-actions">
                                             <div className="d-inline-flex gap-1">
+                                                {viaje.pedidos_count > 0 ? (
+                                                    <a
+                                                        href={route(
+                                                            'viajes.carta-autorizacion',
+                                                            viaje.id,
+                                                        )}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="btn btn-sm btn-outline-secondary"
+                                                        title="Imprimir las cartas de autorización de los pedidos del viaje"
+                                                    >
+                                                        <i className="bi bi-file-earmark-pdf me-1"></i>
+                                                        Carta
+                                                    </a>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-sm btn-outline-secondary"
+                                                        disabled
+                                                        title="El viaje no tiene pedidos para generar cartas."
+                                                    >
+                                                        <i className="bi bi-file-earmark-pdf me-1"></i>
+                                                        Carta
+                                                    </button>
+                                                )}
+
                                                 <button
                                                     type="button"
                                                     className="btn btn-sm btn-outline-secondary"
@@ -413,7 +520,7 @@ export default function Index({
                                                     <i className="bi bi-list-ul"></i>
                                                 </button>
 
-                                                {can('batches.assign') && (
+                                                {can('viajes.editar') && (
                                                     <button
                                                         type="button"
                                                         className="btn btn-sm btn-outline-primary"
@@ -426,7 +533,7 @@ export default function Index({
                                                     </button>
                                                 )}
 
-                                                {can('batches.assign') && (
+                                                {can('viajes.eliminar') && (
                                                     <button
                                                         type="button"
                                                         className="btn btn-sm btn-outline-danger"
@@ -634,47 +741,94 @@ export default function Index({
                                     htmlFor="pedidos"
                                     value="Pedidos del viaje"
                                 />
-                                <select
-                                    id="pedidos"
-                                    multiple
-                                    size="6"
-                                    className="form-select mt-1"
-                                    value={form.data.pedidos.map(String)}
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'pedidos',
-                                            Array.from(
-                                                event.target.selectedOptions,
-                                            ).map((option) => Number(option.value)),
-                                        )
-                                    }
+                                <div
+                                    className="border rounded mt-1 overflow-auto"
+                                    style={{ maxHeight: '320px' }}
                                 >
-                                    {pedidosDisponibles
-                                        .filter(
-                                            (pedido) =>
-                                                !pedido.viaje_id ||
-                                                pedido.viaje_id ===
-                                                    editingViaje?.id,
-                                        )
-                                        .map((pedido) => (
-                                            <option
-                                                key={pedido.id}
-                                                value={pedido.id}
-                                            >
-                                                {pedido.code} —{' '}
-                                                {pedido.cliente ?? 'Sin cliente'}{' '}
-                                                ·{' '}
-                                                {WEIGHT_LABELS[
-                                                    pedido.rango_peso
-                                                ] ?? pedido.rango_peso}{' '}
-                                                ({pedido.peso_kg} kg)
-                                            </option>
-                                        ))}
-                                </select>
+                                    {pedidosDisponiblesParaViaje.length ===
+                                        0 && (
+                                        <p className="text-secondary small text-center mb-0 py-3">
+                                            No hay pedidos disponibles para este
+                                            viaje.
+                                        </p>
+                                    )}
+
+                                    {pedidosDisponiblesParaViaje.map(
+                                        (pedido) => {
+                                            const seleccionado = form.data.pedidos
+                                                .map(String)
+                                                .includes(String(pedido.id));
+
+                                            return (
+                                                <label
+                                                    key={pedido.id}
+                                                    className={`d-flex align-items-center gap-2 px-2 py-2 border-bottom mb-0 ${
+                                                        seleccionado
+                                                            ? 'bg-primary-subtle'
+                                                            : ''
+                                                    }`}
+                                                    style={{ cursor: 'pointer' }}
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        className="form-check-input mt-0 flex-shrink-0"
+                                                        checked={seleccionado}
+                                                        onChange={() =>
+                                                            togglePedido(
+                                                                pedido.id,
+                                                            )
+                                                        }
+                                                    />
+
+                                                    <PedidoThumb
+                                                        url={
+                                                            pedido.foto_recogida_url
+                                                        }
+                                                        code={pedido.code}
+                                                    />
+
+                                                    <div className="flex-grow-1 min-w-0">
+                                                        <div className="fw-semibold text-truncate">
+                                                            {pedido.code}
+                                                        </div>
+                                                        <div className="small text-secondary">
+                                                            {WEIGHT_LABELS[
+                                                                pedido.rango_peso
+                                                            ] ??
+                                                                pedido.rango_peso}{' '}
+                                                            · {pedido.peso_kg} kg
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="d-flex align-items-center gap-2">
+                                                        <UserAvatar
+                                                            user={{
+                                                                name: pedido.cliente,
+                                                                foto_perfil_url:
+                                                                    pedido.cliente_foto_perfil_url,
+                                                            }}
+                                                            style={thumbStyle}
+                                                        />
+                                                        <span
+                                                            className="small fw-medium text-truncate"
+                                                            style={{
+                                                                maxWidth:
+                                                                    '160px',
+                                                            }}
+                                                        >
+                                                            {pedido.cliente ??
+                                                                'Sin cliente'}
+                                                        </span>
+                                                    </div>
+                                                </label>
+                                            );
+                                        },
+                                    )}
+                                </div>
                                 <div className="d-flex flex-wrap justify-content-between gap-2 mt-1">
                                     <small className="text-secondary">
-                                        Mantén presionada la tecla Ctrl para
-                                        seleccionar varios pedidos.
+                                        Marca los pedidos que formarán parte de
+                                        este viaje.
                                     </small>
                                     <small
                                         className={
@@ -738,14 +892,15 @@ export default function Index({
                                 <th>Cliente</th>
                                 <th>Peso</th>
                                 <th>Estado</th>
-                                <th className="text-end pe-3">Total</th>
+                                <th className="text-end">Total</th>
+                                <th className="text-end pe-3">Acciones</th>
                             </tr>
                         </thead>
                         <tbody>
                             {detailViaje?.pedidos.length === 0 && (
                                 <tr>
                                     <td
-                                        colSpan="5"
+                                        colSpan="6"
                                         className="text-center text-secondary py-4"
                                     >
                                         Este viaje todavía no tiene pedidos.
@@ -766,8 +921,26 @@ export default function Index({
                                                 pedido.estado}
                                         </span>
                                     </td>
-                                    <td className="text-end pe-3">
+                                    <td className="text-end">
                                         {formatMoney(pedido.total_usd)}
+                                    </td>
+                                    <td className="text-end pe-3">
+                                        {can('viajes.editar') && (
+                                            <button
+                                                type="button"
+                                                className="btn btn-sm btn-outline-warning"
+                                                onClick={() =>
+                                                    desvincularPedido(
+                                                        detailViaje,
+                                                        pedido,
+                                                    )
+                                                }
+                                                title="Desvincular este pedido del viaje"
+                                            >
+                                                <i className="bi bi-link-45deg me-1"></i>
+                                                Desvincular
+                                            </button>
+                                        )}
                                     </td>
                                 </tr>
                             ))}

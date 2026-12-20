@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RegistraAuditoria;
 use Database\Factories\MetodoPagoFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
     'nombre',
@@ -20,16 +22,20 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'titular',
     'cedula',
     'cuenta',
+    'tipo_cuenta',
     'telefono',
     'email',
     'id_billetera',
     'predeterminado',
     'activo',
+    'created_by',
+    'updated_by',
+    'deleted_by',
 ])]
 class MetodoPago extends Model
 {
     /** @use HasFactory<MetodoPagoFactory> */
-    use HasFactory;
+    use HasFactory, RegistraAuditoria, SoftDeletes;
 
     protected $table = 'metodos_pago';
 
@@ -43,32 +49,32 @@ class MetodoPago extends Model
 
     public const TIPO_ZINLI = 'zinli';
 
+    public const TIPO_PAYPAL = 'paypal';
+
     public const TIPO_WALLY = 'wally';
 
     /**
-     * Tipos de pago conocidos, tanto de la empresa como de los conductores.
+     * Tipos de pago configurados, tanto de la empresa como de los conductores.
      *
      * @return array<string, string>
      */
     public static function tipos(): array
     {
-        return [
-            Pedido::PAYMENT_CASH_USD => 'Efectivo USD',
-            Pedido::PAYMENT_CASH_VES => 'Efectivo Bs',
-            Pedido::PAYMENT_TRANSFER_VES => 'Transferencia Bs',
-            Pedido::PAYMENT_ZINLI => 'Zinli',
-            Pedido::PAYMENT_ZELLE => 'Zelle',
-            Pedido::PAYMENT_BINANCE => 'Binance',
-            Pedido::PAYMENT_BYBIT => 'Bybit',
-            Pedido::PAYMENT_AIRTM => 'Airtm',
-            Pedido::PAYMENT_WALLY => 'Wally',
-            self::TIPO_PAGO_MOVIL => 'Pago móvil',
-        ];
+        return TipoMetodoPago::query()
+            ->ordenado()
+            ->pluck('nombre', 'codigo')
+            ->all();
     }
 
     public static function nombrePorTipo(string $tipo): string
     {
-        return self::tipos()[$tipo] ?? ucfirst(str_replace('_', ' ', $tipo));
+        $nombre = TipoMetodoPago::query()
+            ->where('codigo', $tipo)
+            ->value('nombre');
+
+        return is_string($nombre)
+            ? $nombre
+            : ucfirst(str_replace('_', ' ', $tipo));
     }
 
     /**
@@ -111,11 +117,45 @@ class MetodoPago extends Model
     }
 
     /**
+     * Configuración del tipo de método de pago (moneda y referencia).
+     *
+     * @return BelongsTo<TipoMetodoPago, $this>
+     */
+    public function tipoMetodoPago(): BelongsTo
+    {
+        return $this->belongsTo(TipoMetodoPago::class, 'tipo', 'codigo');
+    }
+
+    /**
      * @return BelongsTo<Conductor, $this>
      */
     public function conductor(): BelongsTo
     {
         return $this->belongsTo(Conductor::class, 'conductor_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function creadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function actualizadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function eliminadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'deleted_by');
     }
 
     /**
@@ -125,84 +165,45 @@ class MetodoPago extends Model
      */
     public function datosDePago(): array
     {
-        $filas = [];
-
-        $agregar = function (string $label, mixed $value) use (&$filas): void {
-            if (is_string($value) && trim($value) !== '') {
-                $filas[] = ['label' => $label, 'value' => trim($value)];
-            }
-        };
-
-        if (! $this->es_empresa) {
-            $agregar('Banco', $this->banco);
-            $agregar('Titular', $this->titular);
-            $agregar('Cédula', $this->cedula);
-            $agregar('Teléfono', $this->telefono);
-            $agregar('Correo', $this->email);
-            $agregar('ID de billetera', $this->id_billetera);
-
-            return $filas;
+        if ($this->es_empresa && $this->tipo === Pedido::PAYMENT_CASH_USD) {
+            return [
+                [
+                    'label' => 'Recepción',
+                    'value' => 'Pago en efectivo al momento de la entrega.',
+                ],
+            ];
         }
 
-        switch ($this->tipo) {
-            case Pedido::PAYMENT_CASH_USD:
-            case Pedido::PAYMENT_CASH_VES:
-                return [
-                    [
-                        'label' => 'Recepción',
-                        'value' => 'Pago en efectivo al momento de la entrega.',
-                    ],
+        if ($this->es_empresa && $this->tipo === Pedido::PAYMENT_CASH_VES) {
+            return [
+                [
+                    'label' => 'Recepción',
+                    'value' => 'Pago en efectivo al momento de la entrega.',
+                ],
+            ];
+        }
+
+        $campos = $this->tipoMetodoPago?->campos
+            ?? TipoMetodoPago::camposPorTipo()[$this->tipo]
+            ?? [];
+
+        $filas = [];
+
+        foreach ($campos as $campo) {
+            $clave = $campo['clave'] ?? null;
+
+            if (! is_string($clave) || $clave === '') {
+                continue;
+            }
+
+            $valor = $this->getAttribute($clave);
+
+            if (is_string($valor) && trim($valor) !== '') {
+                $filas[] = [
+                    'label' => $campo['etiqueta'] ?? $clave,
+                    'value' => trim($valor),
                 ];
-
-            case Pedido::PAYMENT_TRANSFER_VES:
-                $agregar('Banco', $this->banco);
-                $agregar('Titular', $this->titular);
-                $agregar('RIF', $this->cedula);
-                $agregar('Cuenta', $this->cuenta);
-                $agregar('Teléfono', $this->telefono);
-                break;
-
-            case Pedido::PAYMENT_ZINLI:
-                $agregar('Titular', $this->titular);
-                $agregar('Correo / usuario Zinli', $this->email);
-                $agregar('Teléfono', $this->telefono);
-                break;
-
-            case Pedido::PAYMENT_ZELLE:
-                $agregar('Titular', $this->titular);
-                $agregar('Correo Zelle', $this->email);
-                $agregar('Teléfono', $this->telefono);
-                break;
-
-            case Pedido::PAYMENT_BINANCE:
-                $agregar('Titular', $this->titular);
-                $agregar('ID de billetera / Pay', $this->id_billetera);
-                break;
-
-            case Pedido::PAYMENT_BYBIT:
-                $agregar('Titular', $this->titular);
-                $agregar('ID de billetera / UID', $this->id_billetera);
-                break;
-
-            case Pedido::PAYMENT_AIRTM:
-                $agregar('Titular', $this->titular);
-                $agregar('Correo / usuario Airtm', $this->email);
-                break;
-
-            case Pedido::PAYMENT_WALLY:
-                $agregar('Titular', $this->titular);
-                $agregar('Usuario / teléfono Wally', $this->id_billetera);
-                break;
-
-            default:
-                $agregar('Banco', $this->banco);
-                $agregar('Titular', $this->titular);
-                $agregar('Cédula / RIF', $this->cedula);
-                $agregar('Cuenta', $this->cuenta);
-                $agregar('Teléfono', $this->telefono);
-                $agregar('Correo', $this->email);
-                $agregar('ID de billetera', $this->id_billetera);
-                break;
+            }
         }
 
         return $filas;

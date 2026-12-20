@@ -13,10 +13,13 @@
     RewriteCond %{HTTP:x-xsrf-token} .
     RewriteRule .* - [E=HTTP_X_XSRF_TOKEN:%{HTTP:X-XSRF-Token}]
 
-    # Redirect Trailing Slashes If Not A Folder...
-    RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteCond %{REQUEST_URI} (.+)/$
-    RewriteRule ^ %1 [L,R=301]
+    # No redirigimos las barras finales con un 301 permanente.
+    # Laravel ya resuelve /pedidos y /pedidos/ a la misma ruta, así que
+    # dejar que el front controller las atienda evita bucles infinitos
+    # cuando una carpeta del disco coincide con el nombre de una ruta
+    # (por ejemplo, la antigua public/pedidos). Un 301 queda cacheado en el
+    # navegador y puede seguir provocando ERR_TOO_MANY_REDIRECTS incluso
+    # después de eliminar la carpeta.
 
     # Send Requests To Front Controller...
     # Se envían también las carpetas (no solo las rutas inexistentes) para

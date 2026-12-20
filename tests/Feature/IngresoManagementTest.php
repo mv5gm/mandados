@@ -246,7 +246,7 @@ class IngresoManagementTest extends TestCase
             ->assertRedirect(route('ingresos.index'))
             ->assertSessionHas('success', 'Ingreso eliminado correctamente.');
 
-        $this->assertModelMissing($pago);
+        $this->assertSoftDeleted($pago);
         $this->assertSame(Pedido::PAYMENT_PENDING, $pedido->fresh()->estado_pago);
     }
 

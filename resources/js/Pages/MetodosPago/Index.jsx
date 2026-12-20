@@ -6,7 +6,7 @@ import Pagination from '@/Components/Pagination';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
 import TextInput from '@/Components/TextInput';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
 const emptyForm = {
@@ -20,6 +20,7 @@ const emptyForm = {
     titular: '',
     cedula: '',
     cuenta: '',
+    tipo_cuenta: '',
     telefono: '',
     email: '',
     id_billetera: '',
@@ -31,6 +32,17 @@ const AMBITOS = {
     empresa: 'Empresa',
     conductores: 'Conductores',
 };
+
+const CAMPOS_CUENTA = [
+    'banco',
+    'cuenta',
+    'tipo_cuenta',
+    'titular',
+    'cedula',
+    'telefono',
+    'email',
+    'id_billetera',
+];
 
 export default function Index({
     metodos,
@@ -67,6 +79,7 @@ export default function Index({
             titular: metodo.titular ?? '',
             cedula: metodo.cedula ?? '',
             cuenta: metodo.cuenta ?? '',
+            tipo_cuenta: metodo.tipo_cuenta ?? '',
             telefono: metodo.telefono ?? '',
             email: metodo.email ?? '',
             id_billetera: metodo.id_billetera ?? '',
@@ -135,6 +148,32 @@ export default function Index({
         });
     };
 
+    const seleccionarTipo = (codigo) => {
+        const tipo = tipos.find((item) => item.value === codigo);
+        const claves = new Set(
+            (tipo?.campos ?? []).map((campo) => campo.clave),
+        );
+        const datos = {
+            ...form.data,
+            tipo: codigo,
+            nombre: form.data.nombre || tipo?.label || '',
+            moneda: tipo?.moneda ?? form.data.moneda,
+            referencia_requerida:
+                tipo?.referencia_requerida ?? form.data.referencia_requerida,
+        };
+
+        CAMPOS_CUENTA.forEach((campo) => {
+            if (!claves.has(campo)) {
+                datos[campo] = '';
+            }
+        });
+
+        form.setData(datos);
+    };
+
+    const camposTipo =
+        tipos.find((tipo) => tipo.value === form.data.tipo)?.campos ?? [];
+
     const statCards = [
         {
             label: 'Total',
@@ -173,10 +212,19 @@ export default function Index({
                             los conductores.
                         </p>
                     </div>
-                    <PrimaryButton type="button" onClick={openCreateModal}>
-                        <i className="bi bi-plus-lg me-2"></i>
-                        Nuevo método
-                    </PrimaryButton>
+                    <div className="d-flex gap-2">
+                        <Link
+                            href={route('metodos-pago.trash')}
+                            className="btn btn-outline-secondary"
+                        >
+                            <i className="bi bi-trash3 me-2"></i>
+                            Papelera
+                        </Link>
+                        <PrimaryButton type="button" onClick={openCreateModal}>
+                            <i className="bi bi-plus-lg me-2"></i>
+                            Nuevo método
+                        </PrimaryButton>
+                    </div>
                 </div>
             }
         >
@@ -522,34 +570,34 @@ export default function Index({
                             <div className="col-12 col-md-6">
                                 <InputLabel
                                     htmlFor="tipo"
-                                    value="Código del tipo"
+                                    value="Tipo de método de pago"
                                 />
-                                <TextInput
+                                <select
                                     id="tipo"
-                                    list="tipos-pago"
+                                    className="form-select mt-1"
                                     value={form.data.tipo}
                                     onChange={(event) =>
-                                        form.setData(
-                                            'tipo',
-                                            event.target.value,
-                                        )
+                                        seleccionarTipo(event.target.value)
                                     }
-                                    className="mt-1"
-                                    placeholder="transferencia_ves"
-                                />
-                                <datalist id="tipos-pago">
+                                >
+                                    <option value="">
+                                        Selecciona un tipo
+                                    </option>
                                     {tipos.map((tipo) => (
                                         <option
                                             key={tipo.value}
                                             value={tipo.value}
                                         >
                                             {tipo.label}
+                                            {tipo.activo === false
+                                                ? ' (inactivo)'
+                                                : ''}
                                         </option>
                                     ))}
-                                </datalist>
+                                </select>
                                 <div className="small text-secondary mt-1">
-                                    Código interno del método. Puedes elegir uno
-                                    existente o escribir uno nuevo.
+                                    La moneda y la referencia se asignan
+                                    automáticamente según el tipo.
                                 </div>
                                 <InputError message={form.errors.tipo} />
                             </div>
@@ -557,46 +605,41 @@ export default function Index({
                             <div className="col-12 col-md-6">
                                 <InputLabel
                                     htmlFor="moneda"
-                                    value="Moneda"
+                                    value="Moneda configurada"
                                 />
-                                <select
+                                <input
                                     id="moneda"
-                                    className="form-select mt-1"
+                                    type="text"
+                                    className="form-control mt-1 bg-light"
                                     value={form.data.moneda}
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'moneda',
-                                            event.target.value,
-                                        )
-                                    }
-                                >
-                                    <option value="USD">USD</option>
-                                    <option value="VES">VES</option>
-                                </select>
+                                    readOnly
+                                    disabled
+                                />
+                                <div className="small text-secondary mt-1">
+                                    Definida para el tipo de método de pago.
+                                </div>
                                 <InputError message={form.errors.moneda} />
                             </div>
 
                             <div className="col-12">
-                                <div className="form-check">
-                                    <input
-                                        id="referencia_requerida"
-                                        type="checkbox"
-                                        className="form-check-input"
-                                        checked={
+                                <InputLabel value="Referencia de la transacción" />
+                                <div className="form-control mt-1 bg-light d-flex align-items-center">
+                                    <span
+                                        className={`badge ${
                                             form.data.referencia_requerida
-                                        }
-                                        onChange={(event) =>
-                                            form.setData(
-                                                'referencia_requerida',
-                                                event.target.checked,
-                                            )
-                                        }
-                                    />
-                                    <InputLabel
-                                        htmlFor="referencia_requerida"
-                                        value="Exige referencia de la transacción"
-                                        className="form-check-label"
-                                    />
+                                                ? 'text-bg-warning'
+                                                : 'text-bg-light border'
+                                        }`}
+                                    >
+                                        {form.data.referencia_requerida
+                                            ? 'Requerida'
+                                            : 'No requerida'}
+                                    </span>
+                                </div>
+                                <div className="small text-secondary mt-1">
+                                    El efectivo en USD y en Bs no requiere
+                                    referencia; el resto de los tipos sí la
+                                    exige.
                                 </div>
                                 <InputError
                                     message={form.errors.referencia_requerida}
@@ -607,137 +650,89 @@ export default function Index({
                         <h6 className="text-uppercase text-secondary small fw-bold mt-4">
                             Datos de la cuenta
                         </h6>
-                        <div className="row g-3">
-                            <div className="col-12 col-md-6">
-                                <InputLabel htmlFor="banco" value="Banco" />
-                                <TextInput
-                                    id="banco"
-                                    value={form.data.banco}
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'banco',
-                                            event.target.value,
-                                        )
-                                    }
-                                    className="mt-1"
-                                />
-                                <InputError message={form.errors.banco} />
+                        {camposTipo.length === 0 ? (
+                            <div className="alert alert-light border small mb-0">
+                                {form.data.tipo === 'efectivo_usd' ||
+                                form.data.tipo === 'efectivo_ves'
+                                    ? 'Los pagos en efectivo no requieren datos de cuenta.'
+                                    : 'Este tipo de método de pago no requiere datos adicionales.'}
                             </div>
-
-                            <div className="col-12 col-md-6">
-                                <InputLabel
-                                    htmlFor="titular"
-                                    value="Titular"
-                                />
-                                <TextInput
-                                    id="titular"
-                                    value={form.data.titular}
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'titular',
-                                            event.target.value,
-                                        )
-                                    }
-                                    className="mt-1"
-                                />
-                                <InputError message={form.errors.titular} />
+                        ) : (
+                            <div className="row g-3">
+                                {camposTipo.map((campo) => (
+                                    <div
+                                        className="col-12 col-md-6"
+                                        key={campo.clave}
+                                    >
+                                        <InputLabel
+                                            htmlFor={campo.clave}
+                                            value={campo.etiqueta}
+                                        />
+                                        {campo.tipo_campo === 'select' ? (
+                                            <select
+                                                id={campo.clave}
+                                                className="form-select mt-1"
+                                                value={
+                                                    form.data[campo.clave] ??
+                                                    ''
+                                                }
+                                                onChange={(event) =>
+                                                    form.setData(
+                                                        campo.clave,
+                                                        event.target.value,
+                                                    )
+                                                }
+                                            >
+                                                <option value="">
+                                                    {campo.placeholder ||
+                                                        'Selecciona una opción'}
+                                                </option>
+                                                {(campo.opciones ?? []).map(
+                                                    (opcion) => (
+                                                        <option
+                                                            key={opcion}
+                                                            value={opcion}
+                                                        >
+                                                            {opcion}
+                                                        </option>
+                                                    ),
+                                                )}
+                                            </select>
+                                        ) : (
+                                            <TextInput
+                                                id={campo.clave}
+                                                type={
+                                                    campo.tipo_campo ===
+                                                    'email'
+                                                        ? 'email'
+                                                        : campo.tipo_campo ===
+                                                            'phone'
+                                                          ? 'tel'
+                                                          : 'text'
+                                                }
+                                                value={
+                                                    form.data[campo.clave] ??
+                                                    ''
+                                                }
+                                                onChange={(event) =>
+                                                    form.setData(
+                                                        campo.clave,
+                                                        event.target.value,
+                                                    )
+                                                }
+                                                className="mt-1"
+                                                placeholder={campo.placeholder}
+                                            />
+                                        )}
+                                        <InputError
+                                            message={
+                                                form.errors[campo.clave]
+                                            }
+                                        />
+                                    </div>
+                                ))}
                             </div>
-
-                            <div className="col-12 col-md-4">
-                                <InputLabel
-                                    htmlFor="cedula"
-                                    value="Cédula / RIF"
-                                />
-                                <TextInput
-                                    id="cedula"
-                                    value={form.data.cedula}
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'cedula',
-                                            event.target.value,
-                                        )
-                                    }
-                                    className="mt-1"
-                                />
-                                <InputError message={form.errors.cedula} />
-                            </div>
-
-                            <div className="col-12 col-md-4">
-                                <InputLabel
-                                    htmlFor="cuenta"
-                                    value="Cuenta"
-                                />
-                                <TextInput
-                                    id="cuenta"
-                                    value={form.data.cuenta}
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'cuenta',
-                                            event.target.value,
-                                        )
-                                    }
-                                    className="mt-1"
-                                />
-                                <InputError message={form.errors.cuenta} />
-                            </div>
-
-                            <div className="col-12 col-md-4">
-                                <InputLabel
-                                    htmlFor="telefono"
-                                    value="Teléfono"
-                                />
-                                <TextInput
-                                    id="telefono"
-                                    value={form.data.telefono}
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'telefono',
-                                            event.target.value,
-                                        )
-                                    }
-                                    className="mt-1"
-                                />
-                                <InputError message={form.errors.telefono} />
-                            </div>
-
-                            <div className="col-12 col-md-6">
-                                <InputLabel htmlFor="email" value="Correo" />
-                                <TextInput
-                                    id="email"
-                                    type="email"
-                                    value={form.data.email}
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'email',
-                                            event.target.value,
-                                        )
-                                    }
-                                    className="mt-1"
-                                />
-                                <InputError message={form.errors.email} />
-                            </div>
-
-                            <div className="col-12 col-md-6">
-                                <InputLabel
-                                    htmlFor="id_billetera"
-                                    value="ID de billetera / usuario"
-                                />
-                                <TextInput
-                                    id="id_billetera"
-                                    value={form.data.id_billetera}
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'id_billetera',
-                                            event.target.value,
-                                        )
-                                    }
-                                    className="mt-1"
-                                />
-                                <InputError
-                                    message={form.errors.id_billetera}
-                                />
-                            </div>
-                        </div>
+                        )}
 
                         <div className="row g-3 mt-4">
                             {!form.data.es_empresa && (

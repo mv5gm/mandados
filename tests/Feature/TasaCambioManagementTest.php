@@ -85,6 +85,21 @@ class TasaCambioManagementTest extends TestCase
         $this->assertModelExists($tasa);
     }
 
+    public function test_user_with_permission_can_list_exchange_rates(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo('tasas_cambio.ver');
+
+        TasaCambio::factory()->create(['moneda' => 'USD']);
+
+        $this->actingAs($user)
+            ->get(route('tasas-cambio.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('TasasCambio/Index')
+                ->has('tasas.data', 1));
+    }
+
     public function test_admin_can_list_exchange_rates(): void
     {
         $admin = $this->createAdmin();

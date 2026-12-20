@@ -135,7 +135,7 @@ export default function AuthenticatedLayout({ header, children }) {
                                 </Link>
                             </li>
 
-                            {can('orders.view') && (
+                            {can('pedidos.ver') && (
                                 <li className="nav-item">
                                     <Link
                                         href={route('orders.index')}
@@ -149,7 +149,7 @@ export default function AuthenticatedLayout({ header, children }) {
                                 </li>
                             )}
 
-                            {can('batches.view') && (
+                            {can('viajes.ver') && (
                                 <li className="nav-item">
                                     <Link
                                         href={route('viajes.index')}
@@ -163,7 +163,7 @@ export default function AuthenticatedLayout({ header, children }) {
                                 </li>
                             )}
 
-                            {isAdmin() && (
+                            {can('ingresos.ver') && (
                                 <li className="nav-item">
                                     <Link
                                         href={route('ingresos.index')}
@@ -179,7 +179,7 @@ export default function AuthenticatedLayout({ header, children }) {
                                 </li>
                             )}
 
-                            {isAdmin() && (
+                            {can('otros_ingresos.ver') && (
                                 <li className="nav-item">
                                     <Link
                                         href={route('otros-ingresos.index')}
@@ -195,7 +195,7 @@ export default function AuthenticatedLayout({ header, children }) {
                                 </li>
                             )}
 
-                            {isAdmin() && (
+                            {can('gastos.ver') && (
                                 <li className="nav-item">
                                     <Link
                                         href={route('gastos.index')}
@@ -209,7 +209,7 @@ export default function AuthenticatedLayout({ header, children }) {
                                 </li>
                             )}
 
-                            {can('drivers.view') && (
+                            {can('conductores.ver') && (
                                 <li className="nav-item">
                                     <Link
                                         href={route('conductores.index')}
@@ -225,7 +225,7 @@ export default function AuthenticatedLayout({ header, children }) {
                                 </li>
                             )}
 
-                            {can('users.view') && (
+                            {can('usuarios.ver') && (
                                 <li className="nav-item">
                                     <Link
                                         href={route('users.index')}
@@ -239,7 +239,9 @@ export default function AuthenticatedLayout({ header, children }) {
                                 </li>
                             )}
 
-                            {(can('roles.view') || isAdmin()) && (
+                            {(can('roles.ver') ||
+                                can('tasas_cambio.ver') ||
+                                isAdmin()) && (
                                 <li
                                     className={`nav-item ${
                                         isActive('roles.*') ||
@@ -266,20 +268,23 @@ export default function AuthenticatedLayout({ header, children }) {
                                         </p>
                                     </a>
                                     <ul className="nav nav-treeview">
-                                        <li className="nav-item">
-                                            <Link
-                                                href={route('roles.index')}
-                                                className={`nav-link ${
-                                                    isActive('roles.*')
-                                                        ? 'active'
-                                                        : ''
-                                                }`}
-                                            >
-                                                <i className="nav-icon bi bi-shield-check"></i>
-                                                <p>Roles y permisos</p>
-                                            </Link>
-                                        </li>
-                                        {isAdmin() && (
+                                        {(can('roles.ver') || isAdmin()) && (
+                                            <li className="nav-item">
+                                                <Link
+                                                    href={route('roles.index')}
+                                                    className={`nav-link ${
+                                                        isActive('roles.*')
+                                                            ? 'active'
+                                                            : ''
+                                                    }`}
+                                                >
+                                                    <i className="nav-icon bi bi-shield-check"></i>
+                                                    <p>Roles y permisos</p>
+                                                </Link>
+                                            </li>
+                                        )}
+                                        {(can('tasas_cambio.ver') ||
+                                            isAdmin()) && (
                                             <li className="nav-item">
                                                 <Link
                                                     href={route(

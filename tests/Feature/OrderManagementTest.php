@@ -143,7 +143,7 @@ class OrderManagementTest extends TestCase
             ->delete(route('orders.destroy', $order))
             ->assertRedirect(route('orders.index'));
 
-        $this->assertDatabaseMissing('pedidos', ['id' => $order->id]);
+        $this->assertSoftDeleted($order);
     }
 
     /**
@@ -170,5 +170,69 @@ class OrderManagementTest extends TestCase
             'metodo_pago' => Pedido::PAYMENT_CASH_USD,
             'estado_pago' => Pedido::PAYMENT_PENDING,
         ];
+    }
+
+    public function test_orders_page_only_lists_users_with_the_client_role(): void
+    {
+        $this->actingAs($this->admin)
+            ->get(route('orders.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Pedidos/Index')
+                ->where('clients', function ($clients): bool {
+                    $ids = collect($clients)->pluck('id')->all();
+
+                    return $ids === [$this->client->id];
+                }));
+    }
+
+    public function test_admins_can_see_the_deleted_orders_trash(): void
+    {
+        $order = Pedido::query()->where('code', 'MND-000001')->firstOrFail();
+        $order->delete();
+
+        $this->actingAs($this->admin)
+            ->get(route('orders.trash'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Pedidos/Trash')
+                ->has('orders.data', 1)
+                ->where('orders.data.0.id', $order->id));
+    }
+
+    public function test_admins_can_restore_deleted_orders(): void
+    {
+        $order = Pedido::query()->where('code', 'MND-000001')->firstOrFail();
+        $order->delete();
+
+        $this->actingAs($this->admin)
+            ->post(route('orders.restore', $order))
+            ->assertRedirect(route('orders.trash'))
+            ->assertSessionHas('success');
+
+        $this->assertNotSoftDeleted($order->fresh());
+    }
+
+    public function test_admins_can_permanently_delete_orders(): void
+    {
+        $order = Pedido::query()->where('code', 'MND-000001')->firstOrFail();
+        $order->delete();
+
+        $this->actingAs($this->admin)
+            ->delete(route('orders.force-destroy', $order))
+            ->assertRedirect(route('orders.trash'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseMissing('pedidos', ['id' => $order->id]);
+    }
+
+    public function test_users_without_permission_cannot_restore_or_force_delete_orders(): void
+    {
+        $user = User::query()->where('email', 'demo@example.com')->firstOrFail();
+        $order = Pedido::query()->where('code', 'MND-000001')->firstOrFail();
+        $order->delete();
+
+        $this->actingAs($user)->post(route('orders.restore', $order))->assertForbidden();
+        $this->actingAs($user)->delete(route('orders.force-destroy', $order))->assertForbidden();
     }
 }

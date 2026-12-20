@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Conductor;
 use App\Models\MetodoPago;
+use App\Models\TipoMetodoPago;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -22,7 +23,7 @@ class MetodoPagoController extends Controller
         $activo = $request->string('activo')->trim()->toString();
 
         $metodos = MetodoPago::query()
-            ->with(['conductor.user:id,name'])
+            ->with(['conductor.user:id,name', 'tipoMetodoPago'])
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($query) use ($search): void {
                     $query->where('nombre', 'like', "%{$search}%")
@@ -31,6 +32,7 @@ class MetodoPagoController extends Controller
                         ->orWhere('titular', 'like', "%{$search}%")
                         ->orWhere('cedula', 'like', "%{$search}%")
                         ->orWhere('cuenta', 'like', "%{$search}%")
+                        ->orWhere('tipo_cuenta', 'like', "%{$search}%")
                         ->orWhere('telefono', 'like', "%{$search}%")
                         ->orWhere('email', 'like', "%{$search}%")
                         ->orWhere('id_billetera', 'like', "%{$search}%")
@@ -65,6 +67,7 @@ class MetodoPagoController extends Controller
                 'titular' => $metodo->titular,
                 'cedula' => $metodo->cedula,
                 'cuenta' => $metodo->cuenta,
+                'tipo_cuenta' => $metodo->tipo_cuenta,
                 'telefono' => $metodo->telefono,
                 'email' => $metodo->email,
                 'id_billetera' => $metodo->id_billetera,
@@ -94,12 +97,7 @@ class MetodoPagoController extends Controller
                     'placa' => $conductor->placa,
                 ])
                 ->values(),
-            'tipos' => collect(MetodoPago::tipos())
-                ->map(fn (string $label, string $value): array => [
-                    'value' => $value,
-                    'label' => $label,
-                ])
-                ->values(),
+            'tipos' => TipoMetodoPago::opciones(soloActivos: false),
             'filters' => [
                 'search' => $search,
                 'ambito' => $ambito,
@@ -115,6 +113,7 @@ class MetodoPagoController extends Controller
     {
         $validated = $request->validate($this->rules($request));
 
+        $this->aplicarConfiguracionDelTipo($validated);
         $this->normalizar($validated, $request);
 
         $metodo = MetodoPago::query()->create($validated);
@@ -133,6 +132,7 @@ class MetodoPagoController extends Controller
     {
         $validated = $request->validate($this->rules($request, $metodo));
 
+        $this->aplicarConfiguracionDelTipo($validated);
         $this->normalizar($validated, $request, $metodo);
 
         $metodo->update($validated);
@@ -153,7 +153,73 @@ class MetodoPagoController extends Controller
 
         return redirect()
             ->route('metodos-pago.index')
-            ->with('success', 'Método de pago eliminado correctamente.');
+            ->with('success', 'Método de pago movido a la papelera correctamente.');
+    }
+
+    /**
+     * Display a paginated listing of deleted payment methods.
+     */
+    public function trash(Request $request): Response
+    {
+        $search = $request->string('search')->trim()->toString();
+
+        $metodos = MetodoPago::onlyTrashed()
+            ->with(['conductor.user:id,name', 'tipoMetodoPago'])
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($query) use ($search): void {
+                    $query->where('nombre', 'like', "%{$search}%")
+                        ->orWhere('tipo', 'like', "%{$search}%")
+                        ->orWhere('banco', 'like', "%{$search}%")
+                        ->orWhere('titular', 'like', "%{$search}%");
+                });
+            })
+            ->latest('deleted_at')
+            ->paginate(10)
+            ->withQueryString()
+            ->through(fn (MetodoPago $metodo): array => [
+                'id' => $metodo->id,
+                'nombre' => $metodo->nombre,
+                'tipo' => $metodo->tipo,
+                'moneda' => $metodo->moneda,
+                'es_empresa' => $metodo->es_empresa,
+                'activo' => $metodo->activo,
+                'deleted_at' => $metodo->deleted_at?->toIso8601String(),
+                'conductor' => $metodo->conductor ? [
+                    'nombre' => $metodo->conductor->user?->name,
+                    'placa' => $metodo->conductor->placa,
+                ] : null,
+            ]);
+
+        return Inertia::render('MetodosPago/Trash', [
+            'metodos' => $metodos,
+            'filters' => [
+                'search' => $search,
+            ],
+        ]);
+    }
+
+    /**
+     * Restore a soft-deleted payment method.
+     */
+    public function restore(MetodoPago $metodo): RedirectResponse
+    {
+        $metodo->restore();
+
+        return redirect()
+            ->route('metodos-pago.trash')
+            ->with('success', 'Método de pago restaurado correctamente.');
+    }
+
+    /**
+     * Permanently delete the given payment method.
+     */
+    public function forceDestroy(MetodoPago $metodo): RedirectResponse
+    {
+        $metodo->forceDelete();
+
+        return redirect()
+            ->route('metodos-pago.trash')
+            ->with('success', 'Método de pago eliminado permanentemente.');
     }
 
     /**
@@ -165,7 +231,12 @@ class MetodoPagoController extends Controller
     {
         $rules = [
             'nombre' => ['required', 'string', 'max:120'],
-            'tipo' => ['required', 'string', 'max:30'],
+            'tipo' => [
+                'required',
+                'string',
+                'max:30',
+                Rule::exists('tipos_metodo_pago', 'codigo')->where('activo', true),
+            ],
             'es_empresa' => ['required', 'boolean'],
             'conductor_id' => [
                 'nullable',
@@ -173,26 +244,56 @@ class MetodoPagoController extends Controller
                 'exists:conductores,id',
                 Rule::requiredIf(fn (): bool => ! $request->boolean('es_empresa')),
             ],
-            'moneda' => ['required', Rule::in(['USD', 'VES'])],
-            'referencia_requerida' => ['sometimes', 'boolean'],
-            'banco' => ['nullable', 'string', 'max:60'],
-            'titular' => ['nullable', 'string', 'max:120'],
-            'cedula' => ['nullable', 'string', 'max:20'],
-            'cuenta' => ['nullable', 'string', 'max:60'],
-            'telefono' => ['nullable', 'string', 'max:30'],
-            'email' => ['nullable', 'email', 'max:255'],
-            'id_billetera' => ['nullable', 'string', 'max:120'],
             'predeterminado' => ['sometimes', 'boolean'],
             'activo' => ['sometimes', 'boolean'],
         ];
 
+        $tipo = TipoMetodoPago::query()
+            ->where('codigo', $request->input('tipo'))
+            ->where('activo', true)
+            ->first();
+
+        if ($tipo !== null) {
+            $rules = [...$rules, ...$tipo->reglasCampos()];
+        }
+
         if ($request->boolean('es_empresa')) {
             $rules['tipo'][] = Rule::unique('metodos_pago', 'tipo')
-                ->where(fn ($query) => $query->where('es_empresa', true))
+                ->where(fn ($query) => $query
+                    ->where('es_empresa', true)
+                    ->whereNull('deleted_at'))
                 ->ignore($metodo?->id);
         }
 
         return $rules;
+    }
+
+    /**
+     * Aplica la moneda, la referencia y los campos configurados para el tipo.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function aplicarConfiguracionDelTipo(array &$validated): void
+    {
+        $tipo = TipoMetodoPago::query()
+            ->where('codigo', $validated['tipo'])
+            ->firstOrFail();
+
+        $validated['moneda'] = $tipo->moneda;
+        $validated['referencia_requerida'] = (bool) $tipo->referencia_requerida;
+
+        $claves = $tipo->clavesCampos();
+
+        foreach (TipoMetodoPago::CAMPOS_DISPONIBLES as $campo) {
+            if (! in_array($campo, $claves, true)) {
+                $validated[$campo] = null;
+
+                continue;
+            }
+
+            $valor = $validated[$campo] ?? null;
+            $validated[$campo] = is_string($valor) ? trim($valor) : $valor;
+        }
     }
 
     /**
@@ -206,7 +307,6 @@ class MetodoPagoController extends Controller
 
         $validated['es_empresa'] = $esEmpresa;
         $validated['conductor_id'] = $esEmpresa ? null : ($validated['conductor_id'] ?? null);
-        $validated['referencia_requerida'] = $request->boolean('referencia_requerida');
         $validated['predeterminado'] = $esEmpresa ? false : $request->boolean('predeterminado');
 
         if ($request->has('activo')) {

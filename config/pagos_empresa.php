@@ -95,6 +95,14 @@ return [
                 ['label' => 'ID de billetera / UID', 'value' => env('PAGOS_EMPRESA_BYBIT', 'CONFIGURAR')],
             ],
         ],
+        Pedido::PAYMENT_PAYPAL => [
+            'label' => 'PayPal',
+            'moneda' => 'USD',
+            'referencia_requerida' => true,
+            'datos' => [
+                ['label' => 'Correo', 'value' => env('PAGOS_EMPRESA_PAYPAL', 'pagos@mandadosparia.com')],
+            ],
+        ],
         Pedido::PAYMENT_AIRTM => [
             'label' => 'Airtm',
             'moneda' => 'USD',

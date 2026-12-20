@@ -2,6 +2,9 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\EntregaController;
+use App\Http\Controllers\Api\MetodoPagoController;
+use App\Http\Controllers\Api\PagoPedidoController;
+use App\Http\Controllers\Api\PedidoChatController;
 use App\Http\Controllers\Api\PedidoController;
 use App\Http\Controllers\Api\ViajeController;
 use Illuminate\Support\Facades\Route;
@@ -24,6 +27,10 @@ Route::prefix('auth')->group(function () {
         Route::post('logout', [AuthController::class, 'logout']);
         Route::get('me', [AuthController::class, 'me']);
         Route::post('profile', [AuthController::class, 'updateProfile']);
+
+        Route::get('notificaciones', [NotificationController::class, 'index']);
+        Route::patch('notificaciones/leer-todas', [NotificationController::class, 'markAllRead']);
+        Route::patch('notificaciones/{notification}/leer', [NotificationController::class, 'markRead']);
     });
 });
 
@@ -33,6 +40,19 @@ Route::prefix('auth')->group(function () {
  */
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('pedidos/options', [PedidoController::class, 'options']);
+
+    Route::get('pedidos/{pedido}/chat', [PedidoChatController::class, 'index'])
+        ->name('api.pedidos.chat.index');
+    Route::post('pedidos/{pedido}/chat', [PedidoChatController::class, 'store'])
+        ->name('api.pedidos.chat.store');
+    Route::get('pedidos/{pedido}/pago', [PagoPedidoController::class, 'show'])
+        ->name('api.pedidos.pago.show');
+    Route::post('pedidos/{pedido}/pagos', [PagoPedidoController::class, 'store'])
+        ->name('api.pedidos.pagos.store');
+    Route::patch('pedidos/{pedido}/pagos/{pago}/confirmar', [PagoPedidoController::class, 'confirmar'])
+        ->name('api.pedidos.pagos.confirmar');
+    Route::patch('pedidos/{pedido}/pagos/{pago}/rechazar', [PagoPedidoController::class, 'rechazar'])
+        ->name('api.pedidos.pagos.rechazar');
     Route::apiResource('pedidos', PedidoController::class)
         ->only([
             'index',
@@ -49,6 +69,23 @@ Route::middleware('auth:sanctum')->group(function () {
  * Los clientes autenticados reciben 403 aunque conozcan la URL.
  */
 Route::middleware(['auth:sanctum', 'module_access'])->group(function () {
+    /*
+     * Cuentas de cobro del conductor autenticado. El controlador limita todas
+     * las operaciones a su propio perfil de conductor.
+     */
+    Route::get('metodos-pago/options', [MetodoPagoController::class, 'options'])
+        ->name('api.metodos-pago.options');
+    Route::get('metodos-pago', [MetodoPagoController::class, 'index'])
+        ->name('api.metodos-pago.index');
+    Route::post('metodos-pago', [MetodoPagoController::class, 'store'])
+        ->name('api.metodos-pago.store');
+    Route::get('metodos-pago/{metodo}', [MetodoPagoController::class, 'show'])
+        ->name('api.metodos-pago.show');
+    Route::put('metodos-pago/{metodo}', [MetodoPagoController::class, 'update'])
+        ->name('api.metodos-pago.update');
+    Route::delete('metodos-pago/{metodo}', [MetodoPagoController::class, 'destroy'])
+        ->name('api.metodos-pago.destroy');
+
     Route::get('viajes/options', [ViajeController::class, 'options']);
     Route::get('viajes/{viaje}/entrega/options', [EntregaController::class, 'options'])
         ->name('api.viajes.entrega.options');

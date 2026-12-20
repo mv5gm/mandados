@@ -195,10 +195,130 @@ class ViajeManagementTest extends TestCase
             ->delete(route('viajes.destroy', $viaje))
             ->assertRedirect(route('viajes.index'));
 
+        $this->assertSoftDeleted($viaje);
+        $this->assertDatabaseHas('pedidos', [
+            'id' => $order->id,
+            'viaje_id' => null,
+        ]);
+    }
+
+    public function test_admins_can_unlink_the_orders_from_a_trip(): void
+    {
+        $viaje = Viaje::query()->where('code', 'VJE-STAN1')->firstOrFail();
+        $pedidos = $viaje->pedidos()->pluck('id');
+
+        $this->assertNotEmpty($pedidos);
+
+        $this->actingAs($this->admin)
+            ->post(route('viajes.desvincular-pedidos', $viaje))
+            ->assertRedirect(route('viajes.index'))
+            ->assertSessionHas('success');
+
+        $this->assertModelExists($viaje);
+        $this->assertSame(0, $viaje->pedidos()->count());
+
+        foreach ($pedidos as $pedidoId) {
+            $this->assertDatabaseHas('pedidos', [
+                'id' => $pedidoId,
+                'viaje_id' => null,
+            ]);
+        }
+    }
+
+    public function test_users_without_trip_edit_permission_cannot_unlink_orders(): void
+    {
+        $viaje = Viaje::query()->where('code', 'VJE-STAN1')->firstOrFail();
+        $user = User::query()->where('email', 'demo@example.com')->firstOrFail();
+
+        $this->actingAs($user)
+            ->post(route('viajes.desvincular-pedidos', $viaje))
+            ->assertForbidden();
+
+        $this->assertGreaterThan(0, $viaje->pedidos()->count());
+    }
+
+    public function test_admins_can_unlink_a_single_order_from_a_trip(): void
+    {
+        $viaje = Viaje::query()->where('code', 'VJE-STAN1')->firstOrFail();
+        $pedidos = $viaje->pedidos()->pluck('id');
+        $pedidoId = $pedidos->first();
+
+        $this->assertNotNull($pedidoId);
+
+        $this->actingAs($this->admin)
+            ->post(route('viajes.desvincular-pedido', [$viaje, $pedidoId]))
+            ->assertRedirect(route('viajes.index'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('pedidos', [
+            'id' => $pedidoId,
+            'viaje_id' => null,
+        ]);
+        $this->assertSame($pedidos->count() - 1, $viaje->pedidos()->count());
+    }
+
+    public function test_unlinking_an_order_from_another_trip_returns_not_found(): void
+    {
+        $viaje = Viaje::query()->where('code', 'VJE-STAN1')->firstOrFail();
+        $otroPedido = Pedido::factory()->create(['viaje_id' => null]);
+
+        $this->actingAs($this->admin)
+            ->post(route('viajes.desvincular-pedido', [$viaje, $otroPedido]))
+            ->assertNotFound();
+    }
+
+    public function test_admins_can_see_the_deleted_trips_trash(): void
+    {
+        $viaje = Viaje::query()->where('code', 'VJE-STAN1')->firstOrFail();
+        $viaje->delete();
+
+        $this->actingAs($this->admin)
+            ->get(route('viajes.trash'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Viajes/Trash')
+                ->has('viajes.data', 1)
+                ->where('viajes.data.0.id', $viaje->id));
+    }
+
+    public function test_admins_can_restore_deleted_trips(): void
+    {
+        $viaje = Viaje::query()->where('code', 'VJE-STAN1')->firstOrFail();
+        $viaje->delete();
+
+        $this->actingAs($this->admin)
+            ->post(route('viajes.restore', $viaje))
+            ->assertRedirect(route('viajes.trash'))
+            ->assertSessionHas('success');
+
+        $this->assertNotSoftDeleted($viaje->fresh());
+    }
+
+    public function test_admins_can_permanently_delete_trips_and_keep_orders_unassigned(): void
+    {
+        $viaje = Viaje::query()->where('code', 'VJE-STAN1')->firstOrFail();
+        $order = Pedido::query()->where('viaje_id', $viaje->id)->firstOrFail();
+        $viaje->delete();
+
+        $this->actingAs($this->admin)
+            ->delete(route('viajes.force-destroy', $viaje))
+            ->assertRedirect(route('viajes.trash'))
+            ->assertSessionHas('success');
+
         $this->assertDatabaseMissing('viajes', ['id' => $viaje->id]);
         $this->assertDatabaseHas('pedidos', [
             'id' => $order->id,
             'viaje_id' => null,
         ]);
+    }
+
+    public function test_users_without_permission_cannot_restore_or_force_delete_trips(): void
+    {
+        $user = User::query()->where('email', 'demo@example.com')->firstOrFail();
+        $viaje = Viaje::query()->where('code', 'VJE-STAN1')->firstOrFail();
+        $viaje->delete();
+
+        $this->actingAs($user)->post(route('viajes.restore', $viaje))->assertForbidden();
+        $this->actingAs($user)->delete(route('viajes.force-destroy', $viaje))->assertForbidden();
     }
 }
