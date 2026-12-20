@@ -698,7 +698,7 @@ class ViajeController extends Controller
         $viaje->loadMissing([
             'conductor:id,usuario_id,placa,peso_maximo_kg',
             'conductor.user:id,name',
-            'pedidos:id,viaje_id,code,cliente_id,estado,estado_pago,total_usd,entregado_el',
+            'pedidos:id,viaje_id,code,cliente_id,estado,estado_pago,total_usd,entregado_el,sector_entrega,calle_entrega,referencia_entrega,lat_entrega,lon_entrega',
             'pedidos.cliente:id,name,foto_perfil',
             'pedidos.pagos:id,pedido_id,metodo,moneda,monto,monto_usd,referencia,estado,motivo_rechazo,created_at,verificado_el',
         ]);
@@ -729,11 +729,14 @@ class ViajeController extends Controller
                 && $pedido->estado_pago === Pedido::PAYMENT_VERIFIED;
         });
 
+        $conductorUser = $viaje->conductor?->user;
+
         return [
             'id' => $viaje->id,
             'code' => $viaje->code,
             'conductor_id' => $viaje->conductor_id,
-            'conductor_nombre' => $viaje->conductor?->user?->name,
+            'conductor_nombre' => $conductorUser?->name,
+            'conductor_foto_url' => $conductorUser?->foto_perfil_url,
             'conductor_placa' => $viaje->conductor?->placa,
             'capacidad_kg' => $viaje->conductor?->peso_maximo_kg,
             'tipo_servicio' => $viaje->tipo_servicio === Pedido::SERVICE_TYPE_STANDARD
@@ -767,6 +770,11 @@ class ViajeController extends Controller
                     'entregado_el' => $pedido->entregado_el?->toIso8601String(),
                     'cliente_nombre' => $pedido->cliente?->name,
                     'cliente_foto_url' => $pedido->cliente?->foto_perfil_url,
+                    'sector_entrega' => $pedido->sector_entrega,
+                    'calle_entrega' => $pedido->calle_entrega,
+                    'referencia_entrega' => $pedido->referencia_entrega,
+                    'lat_entrega' => $pedido->lat_entrega,
+                    'lon_entrega' => $pedido->lon_entrega,
                     'total_usd' => $pedido->total_usd,
                     'pagos_count' => $pagos->count(),
                     'total_pagado_usd' => number_format($pagado, 2, '.', ''),
