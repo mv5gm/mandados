@@ -142,6 +142,8 @@ class ViajeController extends Controller
             return $viaje;
         });
 
+        $this->notificarConductorAsignado($viaje);
+
         return response()->json([
             'message' => 'Viaje creado correctamente.',
             'viaje' => $this->payloadFor($request, $viaje),
@@ -170,6 +172,8 @@ class ViajeController extends Controller
 
         $this->ensureVehicleCapacity($validated['conductor_id'], $pedidoIds);
 
+        $conductorAnteriorId = $viaje->conductor_id;
+
         $viaje = DB::transaction(function () use ($viaje, $validated, $pedidoIds): Viaje {
             $viaje->fill($validated);
 
@@ -183,6 +187,10 @@ class ViajeController extends Controller
 
             return $viaje;
         });
+
+        if ((int) $validated['conductor_id'] !== (int) $conductorAnteriorId) {
+            $this->notificarConductorAsignado($viaje);
+        }
 
         return response()->json([
             'message' => 'Viaje actualizado correctamente.',
@@ -660,6 +668,19 @@ class ViajeController extends Controller
     /**
      * @return array<string, mixed>
      */
+    /**
+     * Notify the assigned driver about the trip.
+     */
+    private function notificarConductorAsignado(Viaje $viaje): void
+    {
+        $viaje->loadMissing('conductor.user');
+
+        $user = $viaje->conductor?->user;
+        if ($user) {
+            $user->notify(new ViajeAsignado($viaje));
+        }
+    }
+
     private function payloadFor(Request $request, Viaje $viaje): array
     {
         $conductorId = Roles::isConductor($request->user())

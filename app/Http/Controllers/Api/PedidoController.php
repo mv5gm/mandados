@@ -467,10 +467,10 @@ class PedidoController extends Controller
     private function payload(Pedido $pedido): array
     {
         $pedido->loadMissing([
-            'cliente:id,name,email',
+            'cliente:id,name,email,foto_perfil',
             'viaje:id,code,conductor_id',
             'viaje.conductor:id,usuario_id',
-            'viaje.conductor.user:id,name',
+            'viaje.conductor.user:id,name,foto_perfil',
             'documentos:id,pedido_id,tipo,path,created_at',
             'pagos',
         ]);
@@ -520,10 +520,12 @@ class PedidoController extends Controller
             'cliente_id' => $pedido->cliente_id,
             'cliente_nombre' => $pedido->cliente?->name,
             'cliente_email' => $pedido->cliente?->email,
+            'cliente_foto_url' => $pedido->cliente?->foto_perfil_url,
             'viaje_id' => $pedido->viaje_id,
             'viaje_code' => $pedido->viaje?->code,
             'conductor_id' => $conductorId,
             'conductor_nombre' => $conductorNombre,
+            'conductor_foto_url' => $pedido->viaje?->conductor?->user?->foto_perfil_url,
             'tipo_servicio' => $pedido->tipo_servicio === Pedido::SERVICE_TYPE_STANDARD
                 ? 'estandar'
                 : $pedido->tipo_servicio,

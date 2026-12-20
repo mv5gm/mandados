@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Conductor;
 use App\Models\Pedido;
 use App\Models\Viaje;
+use App\Notifications\ViajeAsignado;
 use App\Support\ArchivosFotos;
 use App\Support\CartaAutorizacion;
 use Illuminate\Database\Eloquent\Builder;
@@ -132,14 +133,18 @@ class ViajeController extends Controller
 
         $this->ensureVehicleCapacity($validated['conductor_id'], $pedidoIds);
 
-        DB::transaction(function () use ($validated, $pedidoIds): void {
+        $viaje = DB::transaction(function () use ($validated, $pedidoIds): Viaje {
             $viaje = new Viaje($validated);
             $viaje->code = $this->resolveCode($validated['code'] ?? null);
             $this->stampStatus($viaje);
             $viaje->save();
 
             $this->syncPedidos($viaje, $pedidoIds);
+
+            return $viaje;
         });
+
+        $this->notificarConductorAsignado($viaje);
 
         return redirect()
             ->route('viajes.index')
@@ -156,6 +161,8 @@ class ViajeController extends Controller
 
         $this->ensureVehicleCapacity($validated['conductor_id'], $pedidoIds);
 
+        $conductorAnteriorId = $viaje->conductor_id;
+
         DB::transaction(function () use ($viaje, $validated, $pedidoIds): void {
             $viaje->fill($validated);
 
@@ -168,6 +175,10 @@ class ViajeController extends Controller
 
             $this->syncPedidos($viaje, $pedidoIds);
         });
+
+        if ((int) $validated['conductor_id'] !== (int) $conductorAnteriorId) {
+            $this->notificarConductorAsignado($viaje);
+        }
 
         return redirect()
             ->route('viajes.index')
@@ -296,6 +307,19 @@ class ViajeController extends Controller
                     ? "Se desvincularon {$total} pedido(s) del viaje {$viaje->code}."
                     : "El viaje {$viaje->code} no tiene pedidos vinculados.",
             );
+    }
+
+    /**
+     * Notify the assigned driver about the trip.
+     */
+    private function notificarConductorAsignado(Viaje $viaje): void
+    {
+        $viaje->loadMissing('conductor.user');
+
+        $user = $viaje->conductor?->user;
+        if ($user) {
+            $user->notify(new ViajeAsignado($viaje));
+        }
     }
 
     /**

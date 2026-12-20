@@ -12,6 +12,8 @@ final class Roles
 
     public const CONDUCTOR = 'conductor';
 
+    public const CLIENTE = 'cliente';
+
     /**
      * El backend guarda "Colector" con mayúscula, pero comparamos sin
      * distinción para tolerar variaciones como "colector".
@@ -24,6 +26,11 @@ final class Roles
     public static function isConductor(?User $user): bool
     {
         return self::hasRole($user, self::CONDUCTOR);
+    }
+
+    public static function isCliente(?User $user): bool
+    {
+        return self::hasRole($user, self::CLIENTE);
     }
 
     private static function hasRole(?User $user, string $role): bool

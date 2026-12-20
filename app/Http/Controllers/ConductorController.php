@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Conductor;
 use App\Models\DocumentoConductor;
 use App\Models\User;
+use App\Notifications\ConductorAprobado;
 use App\Support\ArchivosFotos;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -122,6 +123,9 @@ class ConductorController extends Controller
                 'status' => User::STATUS_ACTIVE,
             ]);
         });
+
+        $conductor->loadMissing('user');
+        $conductor->user?->notify(new ConductorAprobado($conductor));
 
         return back()->with(
             'success',
