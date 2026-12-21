@@ -6,6 +6,7 @@ use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -103,18 +104,14 @@ class UserManagementTest extends TestCase
         $user = User::query()->where('email', 'confoto@example.com')->firstOrFail();
 
         $this->assertNotNull($user->foto_perfil);
-        $this->assertFileExists(public_path($user->foto_perfil));
+        Storage::disk('public')->assertExists($user->foto_perfil);
 
-        @unlink(public_path($user->foto_perfil));
+        Storage::disk('public')->delete($user->foto_perfil);
     }
 
     public function test_admins_can_replace_a_user_photo(): void
     {
-        $dir = public_path('fotos-perfil');
-        if (! is_dir($dir)) {
-            mkdir($dir, 0755, true);
-        }
-        file_put_contents($dir.'/vieja.jpg', 'contenido');
+        Storage::disk('public')->put('fotos-perfil/vieja.jpg', 'contenido');
 
         $user = User::factory()->create(['foto_perfil' => 'fotos-perfil/vieja.jpg']);
 
@@ -129,19 +126,15 @@ class UserManagementTest extends TestCase
 
         $user->refresh();
 
-        $this->assertFileDoesNotExist(public_path('fotos-perfil/vieja.jpg'));
-        $this->assertFileExists(public_path($user->foto_perfil));
+        Storage::disk('public')->assertMissing('fotos-perfil/vieja.jpg');
+        Storage::disk('public')->assertExists($user->foto_perfil);
 
-        @unlink(public_path($user->foto_perfil));
+        Storage::disk('public')->delete($user->foto_perfil);
     }
 
     public function test_admins_can_delete_a_user_photo(): void
     {
-        $dir = public_path('fotos-perfil');
-        if (! is_dir($dir)) {
-            mkdir($dir, 0755, true);
-        }
-        file_put_contents($dir.'/usuario.jpg', 'contenido');
+        Storage::disk('public')->put('fotos-perfil/usuario.jpg', 'contenido');
 
         $user = User::factory()->create(['foto_perfil' => 'fotos-perfil/usuario.jpg']);
 
@@ -157,16 +150,12 @@ class UserManagementTest extends TestCase
         $user->refresh();
 
         $this->assertNull($user->foto_perfil);
-        $this->assertFileDoesNotExist(public_path('fotos-perfil/usuario.jpg'));
+        Storage::disk('public')->assertMissing('fotos-perfil/usuario.jpg');
     }
 
     public function test_deleting_a_user_removes_their_photo_file(): void
     {
-        $dir = public_path('fotos-perfil');
-        if (! is_dir($dir)) {
-            mkdir($dir, 0755, true);
-        }
-        file_put_contents($dir.'/borrar.jpg', 'contenido');
+        Storage::disk('public')->put('fotos-perfil/borrar.jpg', 'contenido');
 
         $user = User::factory()->create(['foto_perfil' => 'fotos-perfil/borrar.jpg']);
 
@@ -175,7 +164,7 @@ class UserManagementTest extends TestCase
             ->assertRedirect(route('users.index'));
 
         $this->assertModelMissing($user);
-        $this->assertFileDoesNotExist(public_path('fotos-perfil/borrar.jpg'));
+        Storage::disk('public')->assertMissing('fotos-perfil/borrar.jpg');
     }
 
     public function test_admins_can_delete_users(): void

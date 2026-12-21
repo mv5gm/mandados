@@ -126,7 +126,7 @@ final class CartaAutorizacion
                 'defaultFont' => 'DejaVu Sans',
                 'isHtml5ParserEnabled' => true,
                 'isRemoteEnabled' => true,
-                'chroot' => public_path(),
+                'chroot' => base_path(),
             ]);
     }
 
@@ -230,20 +230,16 @@ final class CartaAutorizacion
             return null;
         }
 
-        foreach ([public_path($path), public_path('uploads/'.$path)] as $archivo) {
-            if (! is_file($archivo)) {
-                continue;
-            }
+        $archivo = ArchivosFotos::rutaLocal($path);
 
+        if ($archivo !== null && is_file($archivo)) {
             $contenido = @file_get_contents($archivo);
 
-            if ($contenido === false) {
-                continue;
+            if ($contenido !== false) {
+                $mime = @mime_content_type($archivo) ?: 'image/png';
+
+                return 'data:'.$mime.';base64,'.base64_encode($contenido);
             }
-
-            $mime = @mime_content_type($archivo) ?: 'image/png';
-
-            return 'data:'.$mime.';base64,'.base64_encode($contenido);
         }
 
         return ArchivosFotos::url($ruta);

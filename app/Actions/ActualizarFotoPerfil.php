@@ -8,8 +8,7 @@ use Illuminate\Http\UploadedFile;
 
 /**
  * Guarda, reemplaza o elimina la foto de perfil de un usuario.
- * El destino depende de config('filesystems.uploads_disk'): un bucket (Laravel
- * Cloud) o, por defecto, public/fotos-perfil (accesible directamente por URL).
+ * Se guarda en el disco configurado (por defecto storage/app/public via uploads_disk).
  */
 final class ActualizarFotoPerfil
 {

@@ -379,7 +379,7 @@ class PedidoController extends Controller
 
     /**
      * Guarda fotos del pedido (saneadas a <=500KB) en el almacenamiento de fotos
-     * (public/uploads/pedidos o el bucket configurado) y las registra como documentos.
+     * (disco uploads_disk, por defecto storage/app/public) y las registra como documentos.
      */
     private function guardarFotos(Request $request, Pedido $pedido): void
     {

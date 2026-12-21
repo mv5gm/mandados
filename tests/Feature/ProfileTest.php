@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ProfileTest extends TestCase
@@ -81,19 +82,15 @@ class ProfileTest extends TestCase
         $user->refresh();
 
         $this->assertNotNull($user->foto_perfil);
-        $this->assertFileExists(public_path($user->foto_perfil));
+        $this->assertFileExists(Storage::disk('public')->path($user->foto_perfil));
         $this->assertStringContainsString($user->foto_perfil, $user->foto_perfil_url);
 
-        @unlink(public_path($user->foto_perfil));
+        Storage::disk('public')->delete($user->foto_perfil);
     }
 
     public function test_user_can_replace_their_profile_photo(): void
     {
-        $dir = public_path('fotos-perfil');
-        if (! is_dir($dir)) {
-            mkdir($dir, 0755, true);
-        }
-        file_put_contents($dir.'/anterior.jpg', 'contenido');
+        Storage::disk('public')->put('fotos-perfil/anterior.jpg', 'contenido');
 
         $user = User::factory()->create(['foto_perfil' => 'fotos-perfil/anterior.jpg']);
 
@@ -108,19 +105,15 @@ class ProfileTest extends TestCase
 
         $user->refresh();
 
-        $this->assertFileDoesNotExist(public_path('fotos-perfil/anterior.jpg'));
-        $this->assertFileExists(public_path($user->foto_perfil));
+        Storage::disk('public')->assertMissing('fotos-perfil/anterior.jpg');
+        Storage::disk('public')->assertExists($user->foto_perfil);
 
-        @unlink(public_path($user->foto_perfil));
+        Storage::disk('public')->delete($user->foto_perfil);
     }
 
     public function test_user_can_delete_their_profile_photo(): void
     {
-        $dir = public_path('fotos-perfil');
-        if (! is_dir($dir)) {
-            mkdir($dir, 0755, true);
-        }
-        file_put_contents($dir.'/actual.jpg', 'contenido');
+        Storage::disk('public')->put('fotos-perfil/actual.jpg', 'contenido');
 
         $user = User::factory()->create(['foto_perfil' => 'fotos-perfil/actual.jpg']);
 
@@ -137,7 +130,7 @@ class ProfileTest extends TestCase
 
         $this->assertNull($user->foto_perfil);
         $this->assertNull($user->foto_perfil_url);
-        $this->assertFileDoesNotExist(public_path('fotos-perfil/actual.jpg'));
+        Storage::disk('public')->assertMissing('fotos-perfil/actual.jpg');
     }
 
     public function test_profile_photo_must_be_a_valid_image(): void
@@ -175,9 +168,12 @@ class ProfileTest extends TestCase
         $user->refresh();
 
         $this->assertNotNull($user->foto_perfil);
-        $this->assertLessThanOrEqual(512000, filesize(public_path($user->foto_perfil)));
+        $this->assertLessThanOrEqual(
+            512000,
+            Storage::disk('public')->size($user->foto_perfil),
+        );
 
-        @unlink(public_path($user->foto_perfil));
+        Storage::disk('public')->delete($user->foto_perfil);
         @unlink($temporary);
     }
 

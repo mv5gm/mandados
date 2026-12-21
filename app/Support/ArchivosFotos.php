@@ -7,26 +7,26 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Almacenamiento de las fotos subidas por los usuarios (pedidos y perfiles).
+ * Almacenamiento de fotos/documentos subidos por los usuarios.
  *
- * En desarrollo local, si no hay disco configurado, se guardan directamente en
- * public/ para que Nginx/Apache las sirva sin necesidad de storage:link.
+ * Por defecto usa el disco "public" (storage/app/public), servido por /storage
+ * (requiere `php artisan storage:link`). En Laravel Cloud el filesystem es
+ * efímero, así que se debe configurar UPLOADS_DISK con el disco del bucket (S3).
  *
- * En Laravel Cloud el sistema de archivos es efímero, así que se debe configurar
- * UPLOADS_DISK con el nombre del disco del bucket (Laravel Cloud lo inyecta como
- * un disco S3). Así las fotos sobreviven a los despliegues.
+ * Mantiene compatibilidad de lectura con archivos antiguos guardados en public/.
  */
 final class ArchivosFotos
 {
     /**
-     * Nombre del disco donde se guardan las fotos, o null para public/.
+     * Nombre del disco donde se guardan los archivos.
+     * Por defecto "public" (storage/app/public).
      */
-    public static function disco(): ?string
+    public static function disco(): string
     {
-        $disco = config('filesystems.uploads_disk');
+        $disco = config('filesystems.uploads_disk', 'public');
 
         if (! is_string($disco) || trim($disco) === '') {
-            return null;
+            return 'public';
         }
 
         return trim($disco);
@@ -40,46 +40,28 @@ final class ArchivosFotos
         $rutaRelativa = ltrim($rutaRelativa, '/');
         $disco = self::disco();
 
-        if ($disco !== null) {
-            $stream = fopen($rutaTemporal, 'rb');
+        $stream = fopen($rutaTemporal, 'rb');
 
-            if ($stream === false) {
-                throw new RuntimeException('No se pudo leer la imagen procesada.');
+        if ($stream === false) {
+            throw new RuntimeException('No se pudo leer la imagen procesada.');
+        }
+
+        try {
+            $guardado = Storage::disk($disco)->put($rutaRelativa, $stream);
+        } finally {
+            if (is_resource($stream)) {
+                fclose($stream);
             }
-
-            try {
-                if (! Storage::disk($disco)->put($rutaRelativa, $stream)) {
-                    throw new RuntimeException('No se pudo guardar la imagen en el almacenamiento.');
-                }
-            } finally {
-                if (is_resource($stream)) {
-                    fclose($stream);
-                }
-            }
-
-            return;
         }
 
-        $destino = public_path($rutaRelativa);
-        $directorio = dirname($destino);
-
-        if (! is_dir($directorio) && ! mkdir($directorio, 0755, true) && ! is_dir($directorio)) {
-            throw new RuntimeException('No se pudo crear el directorio de las fotos.');
+        if (! $guardado) {
+            throw new RuntimeException('No se pudo guardar la imagen en el almacenamiento.');
         }
-
-        if (@rename($rutaTemporal, $destino)) {
-            return;
-        }
-
-        if (! @copy($rutaTemporal, $destino)) {
-            throw new RuntimeException('No se pudo guardar la imagen.');
-        }
-
-        @unlink($rutaTemporal);
     }
 
     /**
-     * Elimina una foto de todos los lugares donde pudo haberse guardado.
+     * Elimina un archivo de todos los lugares donde pudo haberse guardado
+     * (disco configurado + ubicaciones legacy en public/).
      */
     public static function eliminar(?string $ruta): void
     {
@@ -95,28 +77,34 @@ final class ArchivosFotos
 
         $disco = self::disco();
 
-        if ($disco !== null) {
-            try {
-                Storage::disk($disco)->delete($path);
-            } catch (Throwable) {
-                // Si el bucket no responde, igual intentamos borrar la copia local.
-            }
+        try {
+            Storage::disk($disco)->delete($path);
+        } catch (Throwable) {
+            // Si el disco no responde, igual intentamos borrar copias locales.
         }
 
+        // Compatibilidad: fotos antiguas guardadas directamente en public/.
         if (is_file(public_path($path))) {
             @unlink(public_path($path));
         }
 
-        // Compatibilidad con fotos antiguas guardadas en el disco local "public".
-        try {
-            Storage::disk('public')->delete($path);
-        } catch (Throwable) {
-            // Sin storage:link el disco local puede no existir; no es un error.
+        if (is_file(public_path('uploads/'.$path))) {
+            @unlink(public_path('uploads/'.$path));
+        }
+
+        // Compatibilidad con el disco local "public" cuando el configurado es otro.
+        if ($disco !== 'public') {
+            try {
+                Storage::disk('public')->delete($path);
+            } catch (Throwable) {
+                // Ignorar.
+            }
         }
     }
 
     /**
-     * URL pública de una foto guardada, soportando disco remoto y archivos antiguos.
+     * URL pública de un archivo guardado.
+     * Prioriza el disco configurado y mantiene compatibilidad con rutas legacy.
      */
     public static function url(?string $ruta): ?string
     {
@@ -128,31 +116,26 @@ final class ArchivosFotos
 
         $disco = self::disco();
 
-        if ($disco !== null) {
-            if (self::esDiscoLocal($disco)) {
-                try {
-                    if (Storage::disk($disco)->exists($path)) {
-                        $url = self::urlDelDisco($disco, $path);
-
-                        if ($url !== null) {
-                            return $url;
-                        }
+        // Disco remoto (S3/bucket): no consultamos existencia (evita HEAD por imagen).
+        if (! self::esDiscoLocal($disco)) {
+            $url = self::urlDelDisco($disco, $path);
+            if ($url !== null) {
+                return $url;
+            }
+        } else {
+            try {
+                if (Storage::disk($disco)->exists($path)) {
+                    $url = self::urlDelDisco($disco, $path);
+                    if ($url !== null) {
+                        return $url;
                     }
-                } catch (Throwable) {
-                    // Si el disco no está disponible, buscamos en los archivos locales.
                 }
-            } else {
-                // En un bucket remoto no consultamos la existencia: cada comprobación
-                // es una petición HEAD y las fotos se guardan ahí siempre.
-                $url = self::urlDelDisco($disco, $path);
-
-                if ($url !== null) {
-                    return $url;
-                }
+            } catch (Throwable) {
+                // Continuar con fallbacks.
             }
         }
 
-        // Fotos nuevas y antiguas guardadas directamente en public/.
+        // Compatibilidad: fotos nuevas/antiguas guardadas directamente en public/.
         if (is_file(public_path($path))) {
             return asset($path);
         }
@@ -161,19 +144,65 @@ final class ArchivosFotos
             return asset('uploads/'.$path);
         }
 
-        // Fotos antiguas en el disco local "public" (storage:link).
-        try {
-            if (Storage::disk('public')->exists($path)) {
-                return self::urlDelDisco('public', $path);
+        // Compatibilidad: disco local "public" aunque el configurado sea otro.
+        if ($disco !== 'public') {
+            try {
+                if (Storage::disk('public')->exists($path)) {
+                    return self::urlDelDisco('public', $path);
+                }
+            } catch (Throwable) {
+                // Ignorar.
             }
-        } catch (Throwable) {
-            // Ignoramos discos locales no disponibles.
         }
 
         return null;
     }
 
-    private static function esDiscoLocal(string $disco): bool
+    /**
+     * Resuelve una ruta guardada a una ruta de archivo local legible.
+     * Útil para PDFs (DomPDF) que necesitan embeber la imagen.
+     */
+    public static function rutaLocal(?string $ruta): ?string
+    {
+        $path = ltrim((string) $ruta, '/');
+
+        if ($path === '') {
+            return null;
+        }
+
+        $disco = self::disco();
+
+        if (self::esDiscoLocal($disco)) {
+            try {
+                if (Storage::disk($disco)->exists($path)) {
+                    return Storage::disk($disco)->path($path);
+                }
+            } catch (Throwable) {
+                // Continuar con fallbacks.
+            }
+        }
+
+        // Fallbacks legacy / local.
+        foreach ([public_path($path), public_path('uploads/'.$path)] as $archivo) {
+            if (is_file($archivo)) {
+                return $archivo;
+            }
+        }
+
+        if ($disco !== 'public') {
+            try {
+                if (Storage::disk('public')->exists($path)) {
+                    return Storage::disk('public')->path($path);
+                }
+            } catch (Throwable) {
+                // Ignorar.
+            }
+        }
+
+        return null;
+    }
+
+    public static function esDiscoLocal(string $disco): bool
     {
         return config('filesystems.disks.'.$disco.'.driver') === 'local';
     }

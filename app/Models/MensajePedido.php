@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\ArchivosFotos;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -36,18 +37,16 @@ class MensajePedido extends Model
             return null;
         }
 
-        $path = $this->imagen_path;
+        $disco = ArchivosFotos::disco();
 
-        $disk = config('filesystems.uploads_disk');
-
-        if ($disk) {
-            try {
-                return Storage::disk($disk)->temporaryUrl($path, now()->addMinutes(30));
-            } catch (\Throwable) {
-                return Storage::disk($disk)->url($path);
+        try {
+            if (! ArchivosFotos::esDiscoLocal($disco)) {
+                return Storage::disk($disco)->temporaryUrl($this->imagen_path, now()->addMinutes(30));
             }
+        } catch (\Throwable) {
+            // Fallback a URL normal.
         }
 
-        return asset($path);
+        return ArchivosFotos::url($this->imagen_path);
     }
 }
