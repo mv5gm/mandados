@@ -7,6 +7,7 @@ use App\Models\DocumentoConductor;
 use App\Models\User;
 use App\Notifications\ConductorAprobado;
 use App\Support\ArchivosFotos;
+use App\Services\ExpoPushService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -125,11 +126,29 @@ class ConductorController extends Controller
         });
 
         $conductor->loadMissing('user');
-        $conductor->user?->notify(new ConductorAprobado($conductor));
+        $user = $conductor->user;
+        $user?->notify(new ConductorAprobado($conductor));
+
+        if ($user) {
+            $tokens = $user->tokensDispositivo()->get(['id', 'token', 'plataforma']);
+            app(ExpoPushService::class)->send(
+                $tokens,
+                'Cuenta aprobada',
+                'Tu cuenta de conductor fue aprobada. Ya puedes usar Mandados Paria.',
+                [
+                    'type' => 'conductor_aprobado',
+                    'conductor_id' => $conductor->id,
+                    'action' => [
+                        'route' => '/home',
+                        'params' => [],
+                    ],
+                ],
+            );
+        }
 
         return back()->with(
             'success',
-            "Cuenta de conductor de {$conductor->user?->name} aprobada correctamente.",
+            "Cuenta de conductor de {$user?->name} aprobada correctamente.",
         );
     }
 

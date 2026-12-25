@@ -1,8 +1,10 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\DispositivoPushController;
 use App\Http\Controllers\Api\EntregaController;
 use App\Http\Controllers\Api\MetodoPagoController;
+use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PagoPedidoController;
 use App\Http\Controllers\Api\PedidoChatController;
 use App\Http\Controllers\Api\PedidoController;
@@ -27,6 +29,9 @@ Route::prefix('auth')->group(function () {
         Route::post('logout', [AuthController::class, 'logout']);
         Route::get('me', [AuthController::class, 'me']);
         Route::post('profile', [AuthController::class, 'updateProfile']);
+
+        Route::post('dispositivos-push', [DispositivoPushController::class, 'store']);
+        Route::delete('dispositivos-push', [DispositivoPushController::class, 'destroy']);
 
         Route::get('notificaciones', [NotificationController::class, 'index']);
         Route::patch('notificaciones/leer-todas', [NotificationController::class, 'markAllRead']);
