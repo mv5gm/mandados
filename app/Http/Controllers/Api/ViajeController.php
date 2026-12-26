@@ -676,9 +676,29 @@ class ViajeController extends Controller
         $viaje->loadMissing('conductor.user');
 
         $user = $viaje->conductor?->user;
-        if ($user) {
-            $user->notify(new ViajeAsignado($viaje));
+        if (! $user) {
+            return;
         }
+
+        $user->notify(new ViajeAsignado($viaje));
+
+        $fecha = $viaje->fecha_agendada?->format('d/m/Y');
+        app(\App\Services\ExpoPushService::class)->send(
+            $user->tokensDispositivo()->get(['id', 'token', 'plataforma']),
+            'Nuevo viaje asignado',
+            $fecha
+                ? "Se te asignó el viaje {$viaje->code} para el {$fecha}."
+                : "Se te asignó el viaje {$viaje->code}.",
+            [
+                'type' => 'viaje_asignado',
+                'viaje_id' => $viaje->id,
+                'viaje_code' => $viaje->code,
+                'action' => [
+                    'route' => '/viajes/[id]',
+                    'params' => ['id' => (string) $viaje->id],
+                ],
+            ],
+        );
     }
 
     private function payloadFor(Request $request, Viaje $viaje): array

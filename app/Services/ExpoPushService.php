@@ -34,6 +34,10 @@ class ExpoPushService
             ->all();
 
         if ($messages === []) {
+            Log::info('Expo push skipped: no valid device tokens.', [
+                'title' => $title,
+            ]);
+
             return;
         }
 
@@ -53,7 +57,14 @@ class ExpoPushService
                     continue;
                 }
 
-                $this->cleanupInvalidTokens($chunk, $response->json('data'));
+                $tickets = $response->json('data');
+                $this->cleanupInvalidTokens($chunk, $tickets);
+                $this->logTicketErrors($chunk, $tickets);
+
+                Log::info('Expo push sent.', [
+                    'count' => count($chunk),
+                    'title' => $title,
+                ]);
             } catch (\Throwable $e) {
                 Log::warning('Expo push request exception.', [
                     'message' => $e->getMessage(),
@@ -94,6 +105,39 @@ class ExpoPushService
             }
 
             TokenDispositivo::query()->where('token', $token)->delete();
+        }
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $messages
+     * @param  mixed  $tickets
+     */
+    private function logTicketErrors(array $messages, mixed $tickets): void
+    {
+        if (! is_array($tickets)) {
+            Log::warning('Expo push response missing tickets.', [
+                'tickets' => $tickets,
+            ]);
+
+            return;
+        }
+
+        foreach ($tickets as $index => $ticket) {
+            if (! is_array($ticket)) {
+                continue;
+            }
+
+            $status = $ticket['status'] ?? null;
+            if ($status === 'ok') {
+                continue;
+            }
+
+            Log::warning('Expo push ticket error.', [
+                'token' => $messages[$index]['to'] ?? null,
+                'status' => $status,
+                'message' => $ticket['message'] ?? null,
+                'details' => $ticket['details'] ?? null,
+            ]);
         }
     }
 }
