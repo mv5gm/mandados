@@ -101,7 +101,7 @@ class User extends Authenticatable
      */
     public function tokensDispositivo(): HasMany
     {
-        return $this->hasMany(TokenDispositivo::class);
+        return $this->hasMany(TokenDispositivo::class, 'usuario_id');
     }
 
     /**
