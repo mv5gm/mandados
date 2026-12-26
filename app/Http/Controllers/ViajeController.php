@@ -145,6 +145,7 @@ class ViajeController extends Controller
         });
 
         $this->notificarConductorAsignado($viaje);
+        $this->notificarClientesPedidosAsignados($viaje);
 
         return redirect()
             ->route('viajes.index')
@@ -178,6 +179,7 @@ class ViajeController extends Controller
 
         if ((int) $validated['conductor_id'] !== (int) $conductorAnteriorId) {
             $this->notificarConductorAsignado($viaje);
+            $this->notificarClientesPedidosAsignados($viaje);
         }
 
         return redirect()
@@ -342,6 +344,39 @@ class ViajeController extends Controller
         );
     }
 
+
+    /**
+     * Notify clients whose orders were attached to the trip.
+     */
+    private function notificarClientesPedidosAsignados(Viaje $viaje): void
+    {
+        $viaje->loadMissing(['pedidos.cliente.tokensDispositivo']);
+
+        foreach ($viaje->pedidos as $pedido) {
+            $cliente = $pedido->cliente;
+            if (! $cliente) {
+                continue;
+            }
+
+            $cliente->notify(new \App\Notifications\PedidoAsignadoAConductor($pedido, $viaje));
+
+            app(\App\Services\ExpoPushService::class)->send(
+                $cliente->tokensDispositivo,
+                'Pedido asignado',
+                'Su pedido fue asignado a un conductor.',
+                [
+                    'type' => 'pedido_asignado_conductor',
+                    'pedido_id' => $pedido->id,
+                    'pedido_code' => $pedido->code,
+                    'viaje_id' => $viaje->id,
+                    'action' => [
+                        'route' => '/pedidos/[id]',
+                        'params' => ['id' => (string) $pedido->id],
+                    ],
+                ],
+            );
+        }
+    }
     /**
      * Download a single PDF containing the authorization letters of every
      * order assigned to the given trip.

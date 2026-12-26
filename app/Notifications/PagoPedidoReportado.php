@@ -34,12 +34,8 @@ class PagoPedidoReportado extends Notification
 
         return [
             'type' => 'pago_pedido_reportado',
-            'title' => 'Pago reportado',
-            'message' => sprintf(
-                'El cliente reportó un pago de $%s para el pedido %s. Confirma la recepción.',
-                number_format((float) $this->pago->monto_usd, 2, '.', ''),
-                $pedido->code,
-            ),
+            'title' => 'Pago recibido',
+            'message' => 'El cliente ha realizado un pago.',
             'pedido_id' => $pedido->id,
             'pedido_code' => $pedido->code,
             'viaje_id' => $viajeId,

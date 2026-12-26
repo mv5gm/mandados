@@ -327,6 +327,36 @@ final class RegistrarPagoPedido
         }
 
         $conductorUser->notify(new PagoPedidoReportado($pedido, $pago));
+
+        $viajeId = $pedido->viaje_id;
+        $action = $viajeId
+            ? [
+                'route' => '/viajes/[id]/pedidos/[pedidoId]/entrega',
+                'params' => [
+                    'id' => (string) $viajeId,
+                    'pedidoId' => (string) $pedido->id,
+                ],
+            ]
+            : [
+                'route' => '/pedidos/[id]',
+                'params' => [
+                    'id' => (string) $pedido->id,
+                ],
+            ];
+
+        app(\App\Services\ExpoPushService::class)->send(
+            $conductorUser->tokensDispositivo()->get(['id', 'token', 'plataforma']),
+            'Pago recibido',
+            'El cliente ha realizado un pago.',
+            [
+                'type' => 'pago_pedido_reportado',
+                'pedido_id' => $pedido->id,
+                'pedido_code' => $pedido->code,
+                'viaje_id' => $viajeId,
+                'pago_id' => $pago->id,
+                'action' => $action,
+            ],
+        );
     }
 
     /**
